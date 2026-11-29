@@ -145,7 +145,7 @@ Two loopback paths remain that the rule cannot close, so check them by hand:
 - **nss-resolve.** With `resolve` in the `hosts:` line of `/etc/nsswitch.conf` (the Arch default), glibc asks systemd-resolved over its varlink socket, not over UDP, and `getent hosts <name>` from `muthur-agent` still resolves. A name built from data leaks that data. Remove `resolve` from `hosts:` (keep `files myhostname dns`) or accept the gap.
 - **Local proxies.** Any HTTP or SOCKS proxy listening on loopback is reachable from the account. Do not run one on this host, or bind it to a non-loopback address only.
 
-At startup MUTHUR probes the account and the isolation, each step limited to 5 s, and the result is fixed for the session. Isolated means a UDP datagram to 192.0.2.1 fails with `Operation not permitted`; success, a timeout or `Network is unreachable` all count as not isolated. If either fails, `/DIRECT` shows `AGENT ACCOUNT OFFLINE -- SEE DEPLOY` or `AGENT NETWORK NOT ISOLATED -- SEE DEPLOY` and the `run` tool is withheld.
+At startup MUTHUR probes the account and the isolation, each step limited to 5 s, and the result is fixed for the session. Isolated means a UDP datagram to 192.0.2.1 fails with `Operation not permitted`; success, a timeout or `Network is unreachable` all count as not isolated. If either fails, `/DIRECT` shows `AGENT ACCOUNT OFFLINE -- SEE DEPLOY` or `AGENT NETWORK NOT ISOLATED -- SEE DEPLOY` and the `run` tool is withheld. MU/TH/UR also refuses to delegate, showing `SCIENCE OFFICER UNAVAILABLE -- SPECIAL ORDER 947` (with your `[agent] label`); restart MUTHUR after fixing the account or firewall.
 
 ## Manual install
 

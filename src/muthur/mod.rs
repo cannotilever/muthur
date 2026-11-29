@@ -927,11 +927,14 @@ fn redisplay(log: &ChatLog, cfg: &MuthurSection, label: &str) -> Vec<Entry> {
             // Delegations that got no records otherwise (not ready, log failure)
             // only happen while the config or log is broken for the whole
             // inquiry, and an aborted call that never ran only after the one
-            // the Ctrl-C hit, so none sits between two that did.
+            // the Ctrl-C hit, so none sits between two that did. A call refused
+            // for the agent account (Special Order 947) has no record either,
+            // and never pairs.
             let mut taken = vec![false; ex.delegations.len()];
             for r in &ex.tools {
                 if r.name == "delegate" {
-                    let reached = r.content.starts_with("COMMANDS:") || r.content.starts_with("ABORTED");
+                    let refused = r.is_error && r.content.lines().last().is_some_and(|l| l == crate::agent::unavailable(label));
+                    let reached = !refused && (r.content.starts_with("COMMANDS:") || r.content.starts_with("ABORTED"));
                     let next = (0..taken.len()).find(|&i| reached && !taken[i] && ex.delegations[i].call_id == r.id);
                     let no_response = r.is_error && r.content.lines().last().is_some_and(|l| l.starts_with("NO RESPONSE FROM "));
                     match next {
@@ -940,11 +943,14 @@ fn redisplay(log: &ChatLog, cfg: &MuthurSection, label: &str) -> Vec<Entry> {
                             push_delegation(&mut transcript, &ex.delegations[i], label, r.is_error);
                         }
                         // Refused before it ran (an invalid task): the live refusal note.
-                        None if !no_response => transcript.push(Entry::Note(turn::tool_note(r))),
+                        None if !no_response && !refused => transcript.push(Entry::Note(turn::tool_note(r))),
                         None => {}
                     }
                     if no_response {
                         transcript.push(Entry::Harness(turn::no_response(label)));
+                    }
+                    if refused {
+                        transcript.push(Entry::Harness(crate::agent::unavailable(label)));
                     }
                     continue;
                 }
