@@ -82,7 +82,7 @@ As root (skipped by `--no-system`):
 
 udev starts the getty when the adapter appears and stops it when it goes, so replugging brings the login back and boot never waits for an absent adapter. The getty is not enabled as a unit. If `serial-getty@ttyUSB0` was enabled, the script disables and stops it.
 
-As root, for the agent (skipped by `--no-agent` and by `--no-system`): `/etc/sysusers.d/muthur-agent.conf`, `/etc/tmpfiles.d/muthur-agent.conf`, `/etc/sudoers.d/muthur-agent` and `/etc/nftables.d/muthur-agent.nft`. See The agent account below.
+As root, for the agent (skipped by `--no-agent` and by `--no-system`): `/etc/sysusers.d/muthur-agent.conf`, `/etc/tmpfiles.d/muthur-agent.conf`, `/etc/sudoers.d/muthur-agent`, `/etc/nftables.d/muthur-agent.nft` and `/etc/systemd/system/muthur-agent-nft.service`. See The agent account below.
 
 MUTHUR sets the serial tty's rows and columns from `[terminal]` in the config at startup (only on a real serial tty). `[shell] command` defaults to your login shell, else `$SHELL`, else `/bin/sh`.
 
@@ -100,7 +100,7 @@ Earlier versions used `/dev/wy60`, `99-wy60.rules` and `serial-getty@wy60`. Run 
 
 Run it from ssh or another console, not the serial terminal: stopping the getty hangs up that session.
 
-This removes the login hooks and `muthur-login`; asks before removing `muthur` and `muthur.old`; stops the getty and removes the udev rule and drop-in (unless `--no-system`); and removes the agent files and, if the agent was installed, the `muthur_agent` nft table (unless `--no-agent` or `--no-system`). It keeps the config, the logs, the `muthur-agent` user (remove it with `sudo userdel muthur-agent`) and the include line in the nftables config.
+This removes the login hooks and `muthur-login`; asks before removing `muthur` and `muthur.old`; stops the getty and removes the udev rule and drop-in (unless `--no-system`); and disables and removes `muthur-agent-nft.service` and the agent files and, if the agent was installed, deletes the `muthur_agent` nft table (unless `--no-agent` or `--no-system`). It keeps the config, the logs, the `muthur-agent` user (remove it with `sudo userdel muthur-agent`) and the include line in the nftables config.
 
 ## Recovering from a getty restart loop
 
@@ -122,7 +122,11 @@ Stopping alone is not enough: udev starts the getty again on the next replug or 
 - `sudoers.d/muthur-agent`: lets the deploying user run commands as `muthur-agent` without a password. `OPERATOR` is replaced with that user, and `visudo -cf` checks the result before it goes to `/etc/sudoers.d/`.
 - `nftables/muthur-agent.nft`: blocks all non-loopback egress from `muthur-agent`, and its DNS (ports 53 and 853) to loopback resolvers as well. TCP is rejected with a reset, so connects fail at once with "Connection refused"; everything else is dropped, which fails at once with "Operation not permitted". Installed as `/etc/nftables.d/muthur-agent.nft`.
 
-The nft file is loaded at install time. To keep it across reboots, `install.sh` offers to add this line to the file `nftables.service` loads, `/etc/nftables.conf` (Arch, Debian) or else `/etc/sysconfig/nftables.conf` (Fedora), and to enable `nftables.service`. If neither file exists it warns and leaves boot loading to you; add the line by hand:
+- `systemd/muthur-agent-nft.service`: a oneshot unit that loads only that nft file at boot, after `systemd-sysusers`, `nftables.service` and `firewalld`. Installed as `/etc/systemd/system/muthur-agent-nft.service` and enabled.
+
+The nft file is loaded at install time and by `muthur-agent-nft.service` at every boot. It adds only its own table, `inet muthur_agent`, so it works alongside firewalld (which manages only its own tables), alongside `nftables.service`, or with no firewall manager at all. `install.sh` never enables `nftables.service`: its stock ruleset (Arch's input and forward chains are `policy drop`) can block Docker and other services that firewalld lets through.
+
+If `nftables.service` is already enabled, `install.sh` also offers to add this line to the file it loads, `/etc/nftables.conf` (Arch, Debian) or else `/etc/sysconfig/nftables.conf` (Fedora). This is needed because restarting that service flushes the whole ruleset. A reload re-runs `muthur-agent-nft.service` by itself.
 
 ```
 include "/etc/nftables.d/*.nft"

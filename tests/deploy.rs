@@ -168,3 +168,26 @@ fn getty_instance_matches_symlink() {
     assert!(o.status.success(), "systemd-escape: {}", String::from_utf8_lossy(&o.stderr));
     assert_eq!(String::from_utf8_lossy(&o.stdout).trim_end(), link, "systemd-escape -u {instance}");
 }
+
+/// The boot unit loads only the muthur_agent table, after anything that may
+/// flush the ruleset, and never pulls in nftables.service.
+#[test]
+fn agent_nft_unit_renders() {
+    let text = render("deploy/systemd/muthur-agent-nft.service.in", &[("NFT", "/bin/sh")]);
+    assert!(text.contains("ExecStart=/bin/sh -f /etc/nftables.d/muthur-agent.nft"));
+    assert!(text.contains("After=systemd-sysusers.service nftables.service firewalld.service"));
+    assert!(text.contains("ReloadPropagatedFrom=nftables.service"));
+    assert!(text.contains("WantedBy=multi-user.target"));
+    for l in text.lines().filter(|l| l.starts_with("Wants=") || l.starts_with("Requires=")) {
+        assert!(!l.contains("nftables.service") && !l.contains("firewalld"), "unit pulls in a firewall: {l}");
+    }
+    let dir = std::env::temp_dir().join(format!("muthur-unit-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("muthur-agent-nft.service");
+    std::fs::write(&path, &text).unwrap();
+    let out = run("agent_nft_unit_renders", Command::new("systemd-analyze").arg("verify").arg(&path));
+    let _ = std::fs::remove_dir_all(&dir);
+    if let Some(o) = out {
+        assert!(o.status.success(), "systemd-analyze: {}", String::from_utf8_lossy(&o.stderr));
+    }
+}

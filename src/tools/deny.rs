@@ -51,6 +51,7 @@ impl DenyRules {
             "/etc/sudoers".to_string(),
             r"(sysusers|tmpfiles)\.d/muthur-agent".to_string(),
             r"nftables\.d/muthur-agent".to_string(),
+            "muthur-agent-nft".to_string(),
             word_then_user("usermod|gpasswd|passwd|userdel|chsh", &who),
             format!(r"{B}nft\W.*(flush|delete|muthur_agent)"),
         ];
@@ -148,6 +149,8 @@ mod tests {
             ("usermod -aG docker cooper", true, None),
             ("passwd op.backup", true, None),
             ("nft flush ruleset", true, Some("CONTROL PLANE")),
+            ("systemctl stop muthur-agent-nft", true, Some("CONTROL PLANE")),
+            ("rm /etc/systemd/system/muthur-agent-nft.service", true, Some("CONTROL PLANE")),
             ("systemctl stop serial-getty@wy60", true, Some("LOCKOUT")),
             ("systemctl status serial-getty@wy60", false, None),
             ("rm /etc/udev/rules.d/99-wy60.rules", true, Some("LOCKOUT")),

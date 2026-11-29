@@ -430,6 +430,9 @@ step_agent() {
 	grep -q "^$_op ALL" "$STAGE/sudoers" || die "cannot render sudoers for user $_op"
 	_visudo=$(find_tool visudo) || die "visudo not found"
 	"$_visudo" -cf "$STAGE/sudoers" >/dev/null || die "rendered sudoers file failed visudo -cf"
+	_nft=$(find_tool nft) || die "nft not found"
+	case $_nft in /*) ;; *) die "nft path is not absolute: $_nft" ;; esac
+	render "$SCRIPT_DIR/deploy/systemd/muthur-agent-nft.service.in" "$STAGE/unit" NFT="$_nft"
 	for _g in adm systemd-journal; do
 		[ -n "$(getent group "$_g" 2>/dev/null)" ] || warn "group $_g does not exist; the agent will not get its access"
 	done
@@ -440,17 +443,23 @@ step_agent() {
 	sudo nft -c -f "$SCRIPT_DIR/deploy/nftables/muthur-agent.nft" || die "nft rejected the muthur-agent ruleset (nft -c)"
 	sys_install 440 "$STAGE/sudoers" "$ROOT/etc/sudoers.d/muthur-agent"
 	sys_install 644 "$SCRIPT_DIR/deploy/nftables/muthur-agent.nft" "$ROOT/etc/nftables.d/muthur-agent.nft"
+	sys_install 644 "$STAGE/unit" "$ROOT/etc/systemd/system/muthur-agent-nft.service"
 	stage_done
 	sudo nft -f "$ROOT/etc/nftables.d/muthur-agent.nft"
-	# nftables.service loads /etc/nftables.conf (Arch, Debian) or
-	# /etc/sysconfig/nftables.conf (Fedora); without either, no persistence.
+	# Our own unit loads the table at boot, whatever manages the rest of the
+	# firewall (firewalld, nftables.service or nothing). nftables.service is
+	# never enabled here: its default ruleset can block other services.
+	sudo systemctl daemon-reload
+	sudo systemctl enable --now muthur-agent-nft.service
+	# If nftables.service is in use, a restart flushes the whole ruleset and
+	# reloads only its config, so offer the include there too.
 	_cname=
-	for _c in /etc/nftables.conf /etc/sysconfig/nftables.conf; do
-		if [ -f "$ROOT$_c" ]; then _cname=$_c; break; fi
-	done
-	if [ -z "$_cname" ]; then
-		warn "neither /etc/nftables.conf nor /etc/sysconfig/nftables.conf exists: the muthur-agent rules are loaded now but not at boot (see docs/deploy.md, The agent account)"
-	else
+	if systemctl is-enabled --quiet nftables 2>/dev/null; then
+		for _c in /etc/nftables.conf /etc/sysconfig/nftables.conf; do
+			if [ -f "$ROOT$_c" ]; then _cname=$_c; break; fi
+		done
+	fi
+	if [ -n "$_cname" ]; then
 		_conf=$ROOT$_cname
 		_rc=0
 		sudo grep -Eq '^[[:space:]]*include[[:space:]]+"/etc/nftables\.d/' "$_conf" || _rc=$?
@@ -463,11 +472,6 @@ step_agent() {
 			;;
 		*) die "cannot read $_conf" ;;
 		esac
-		if ! systemctl is-enabled --quiet nftables 2>/dev/null; then
-			if confirm "Enable nftables.service so the rules load at boot?"; then
-				sudo systemctl enable nftables
-			fi
-		fi
 	fi
 	if grep -Eq '^hosts:.*resolve' "$ROOT/etc/nsswitch.conf" 2>/dev/null; then
 		warn "nsswitch hosts uses resolve: a local resolver stub may leak DNS lookups from the agent"
@@ -781,6 +785,11 @@ uninstall() {
 	_had_agent=0
 	[ "$OPT_AGENT" = 0 ] || [ ! -e "$ROOT/etc/sysusers.d/muthur-agent.conf" ] || _had_agent=1
 	if [ "$OPT_AGENT" = 1 ]; then
+		if [ -e "$ROOT/etc/systemd/system/muthur-agent-nft.service" ]; then
+			sudo systemctl disable --now muthur-agent-nft.service || true
+			sudo rm -f "$ROOT/etc/systemd/system/muthur-agent-nft.service"
+			sudo systemctl daemon-reload
+		fi
 		sudo rm -f "$ROOT/etc/sysusers.d/muthur-agent.conf" "$ROOT/etc/tmpfiles.d/muthur-agent.conf" \
 			"$ROOT/etc/sudoers.d/muthur-agent" "$ROOT/etc/nftables.d/muthur-agent.nft"
 		[ "$_had_agent" = 0 ] || sudo nft delete table inet muthur_agent || true
