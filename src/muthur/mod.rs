@@ -933,7 +933,7 @@ fn redisplay(log: &ChatLog, cfg: &MuthurSection, label: &str) -> Vec<Entry> {
             let mut taken = vec![false; ex.delegations.len()];
             for r in &ex.tools {
                 if r.name == "delegate" {
-                    let refused = r.is_error && r.content.lines().last().is_some_and(|l| l == crate::agent::unavailable(label));
+                    let refused = r.is_error && r.content.lines().last().is_some_and(|l| l.ends_with(crate::agent::UNAVAILABLE_SUFFIX));
                     let reached = !refused && (r.content.starts_with("COMMANDS:") || r.content.starts_with("ABORTED"));
                     let next = (0..taken.len()).find(|&i| reached && !taken[i] && ex.delegations[i].call_id == r.id);
                     let no_response = r.is_error && r.content.lines().last().is_some_and(|l| l.starts_with("NO RESPONSE FROM "));

@@ -178,6 +178,11 @@ fn agent_nft_unit_renders() {
     assert!(text.contains("After=systemd-sysusers.service nftables.service firewalld.service"));
     assert!(text.contains("ReloadPropagatedFrom=nftables.service"));
     assert!(text.contains("WantedBy=multi-user.target"));
+    // Ordered by hand, as nftables.service is: default dependencies put it
+    // after sysinit.target, a cycle with cloud-init's network stage.
+    assert!(text.contains("DefaultDependencies=no"));
+    assert!(text.contains("Conflicts=shutdown.target"));
+    assert!(text.contains("Before=network-pre.target shutdown.target"));
     for l in text.lines().filter(|l| l.starts_with("Wants=") || l.starts_with("Requires=")) {
         assert!(!l.contains("nftables.service") && !l.contains("firewalld"), "unit pulls in a firewall: {l}");
     }

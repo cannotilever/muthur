@@ -1401,6 +1401,18 @@ fn delegate_refused_when_probe_fails() {
 }
 
 #[test]
+fn redisplay_refusal_survives_label_change() {
+    let mut h = harness_tech(cfg(), tools_cfg(), true, Probe::NotIsolated, true, |_| {});
+    submit(&mut h, "why is nginx down");
+    delegate(&mut h, 1, "d1", "check nginx");
+    h.t.on_llm(2, StreamEvent::Text("UNABLE.".into()));
+    h.t.on_llm(2, done(Stop::End));
+    let e = redisplay(&h.reopen(), &cfg(), "ASH");
+    assert_eq!(harness_texts(&e), ["ASH UNAVAILABLE — SPECIAL ORDER 947"], "{e:#?}");
+    assert!(!e.iter().any(|x| matches!(x, Entry::Note(_))), "{e:#?}");
+}
+
+#[test]
 fn delegate_refusal_beats_not_ready() {
     let mut h = harness_tech(cfg(), tools_cfg(), true, Probe::NotIsolated, true, |_| {});
     h.t.tech.cfg.api_key = None;

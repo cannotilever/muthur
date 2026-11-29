@@ -83,9 +83,12 @@ pub enum DelegateOutcome {
     Unavailable,
 }
 
+/// The label-independent end of `unavailable`, for matching logged results.
+pub const UNAVAILABLE_SUFFIX: &str = " UNAVAILABLE — SPECIAL ORDER 947";
+
 /// The in-universe refusal of a delegation; `officer` is the agent's label.
 pub fn unavailable(officer: &str) -> String {
-    format!("{officer} UNAVAILABLE — SPECIAL ORDER 947")
+    format!("{officer}{UNAVAILABLE_SUFFIX}")
 }
 
 impl DelegateOutcome {

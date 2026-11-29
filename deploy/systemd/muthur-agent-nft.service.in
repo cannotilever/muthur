@@ -5,8 +5,12 @@
 Description=MUTHUR agent egress block (nft table inet muthur_agent)
 # The ruleset matches the muthur-agent user by name; nftables.service may
 # flush the whole ruleset when it starts or reloads, so load after it.
+# Ordered by hand, as nftables.service is: the default dependencies would
+# put it after sysinit.target, a cycle with cloud-init's network stage.
+DefaultDependencies=no
 After=systemd-sysusers.service nftables.service firewalld.service
-Before=network-pre.target
+Before=network-pre.target shutdown.target
+Conflicts=shutdown.target
 Wants=network-pre.target
 ReloadPropagatedFrom=nftables.service
 
