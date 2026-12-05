@@ -227,6 +227,28 @@ impl<W: Write, D: Dialect> Wy60Backend<W, D> {
                 Some(LineAttr::Single)
             };
         }
+        // The scroll was full width, so anything beside the band that did not
+        // move (a window's side borders) now has a gap on the exposed lines.
+        // Close it first, before the band's new text, so it barely shows. Only
+        // columns that were the same all down the band count as fixed.
+        let fixed: Vec<bool> = (0..cols)
+            .map(|c| band[c].is_some() && (1..rows as usize).all(|r| band[r * cols + c] == band[c]))
+            .collect();
+        for r in h.top..bottom {
+            if self.shown_lines[r as usize] != Some(self.want_lines[r as usize]) {
+                continue; // repainted whole by draw
+            }
+            let width = self.row_width(r);
+            for c in 0..width {
+                let i = self.idx(r, c);
+                let want = self.want[i];
+                let was = band[c as usize];
+                if fixed[c as usize] && was == Some(want) && self.shown[i] != was {
+                    self.put(r, c, width, want);
+                    self.shown[i] = was;
+                }
+            }
+        }
     }
 }
 
@@ -576,6 +598,26 @@ mod tests {
         let mut all = rows_frame(&mut t, &a, None);
         all.extend(rows_frame(&mut t, &b, Some((&slot, ScrollHint { top: 2, bottom: 20, lines: 1 }))));
         assert_eq!(screen_rows(&screen(&all), 20), b);
+    }
+
+    #[test]
+    fn scroll_restores_static_cells_before_new_text() {
+        // A bordered window: DECSTBM scrolls the borders too, leaving a gap on
+        // the exposed line. The gap must close before that line's text is sent.
+        let (mut t, slot) = hinted_term();
+        let framed = |n: usize| format!("|{:<78}|", format!("{}{n}", "=".repeat(n)));
+        let a: Vec<String> = (0..10).map(framed).collect();
+        let b: Vec<String> = (1..11).map(framed).collect();
+        let first = rows_frame(&mut t, &a, None);
+        let second = rows_frame(&mut t, &b, Some((&slot, ScrollHint { top: 0, bottom: 10, lines: 1 })));
+        let text = second.iter().position(|&b| b == b'=').expect("new text sent");
+        let mut partial = first.clone();
+        partial.extend(&second[..text]);
+        let p = screen(&partial);
+        assert_eq!((text_at(&p, 9, 0, 1), text_at(&p, 9, 79, 1)), ("|".into(), "|".into()));
+        let mut all = first;
+        all.extend(&second);
+        assert_eq!(screen_rows(&screen(&all), 10), b);
     }
 
     #[test]
