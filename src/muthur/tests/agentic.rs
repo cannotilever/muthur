@@ -1375,6 +1375,80 @@ fn delegate_tech_not_ready_gives_no_response() {
     assert_eq!(harness_texts(&e), ["NO RESPONSE FROM SCIENCE OFFICER"], "{e:#?}");
 }
 
+const REFUSED: &str = "COMMANDS:\nNONE\nSCIENCE OFFICER UNAVAILABLE — SPECIAL ORDER 947";
+
+#[test]
+fn delegate_refused_when_probe_fails() {
+    for probe in [Probe::NotIsolated, Probe::AccountOffline] {
+        let mut h = harness_tech(cfg(), tools_cfg(), true, probe, true, |_| {});
+        submit(&mut h, "why is nginx down");
+        delegate(&mut h, 1, "d1", "check nginx");
+        assert_eq!(*h.agents.borrow(), vec![AgentId::Muthur, AgentId::Muthur], "{probe:?}: no child request");
+        let r = last_results(&h);
+        assert_eq!(r[0].content, REFUSED, "{probe:?}");
+        assert!(r[0].is_error);
+        assert!(!records(&h).iter().any(|r| r.get("delegated").is_some()), "{probe:?}: no delegation logged");
+        h.tick(2000);
+        let shown = text(&mut h.t);
+        assert!(shown.contains("SCIENCE OFFICER UNAVAILABLE -- SPECIAL ORDER 947") && !shown.contains("DELEGATING"), "{shown}");
+        h.t.on_llm(2, StreamEvent::Text("UNABLE.".into()));
+        h.t.on_llm(2, done(Stop::End));
+        assert!(matches!(h.t.state, State::Ready), "{:?}", h.t.state);
+        let e = redisplayed(&h);
+        assert_eq!(harness_texts(&e), ["SCIENCE OFFICER UNAVAILABLE — SPECIAL ORDER 947"], "{e:#?}");
+        assert!(!e.iter().any(|x| matches!(x, Entry::Note(_))), "{e:#?}");
+    }
+}
+
+#[test]
+fn redisplay_refusal_survives_label_change() {
+    let mut h = harness_tech(cfg(), tools_cfg(), true, Probe::NotIsolated, true, |_| {});
+    submit(&mut h, "why is nginx down");
+    delegate(&mut h, 1, "d1", "check nginx");
+    h.t.on_llm(2, StreamEvent::Text("UNABLE.".into()));
+    h.t.on_llm(2, done(Stop::End));
+    let e = redisplay(&h.reopen(), &cfg(), "ASH");
+    assert_eq!(harness_texts(&e), ["ASH UNAVAILABLE — SPECIAL ORDER 947"], "{e:#?}");
+    assert!(!e.iter().any(|x| matches!(x, Entry::Note(_))), "{e:#?}");
+}
+
+#[test]
+fn delegate_refusal_beats_not_ready() {
+    let mut h = harness_tech(cfg(), tools_cfg(), true, Probe::NotIsolated, true, |_| {});
+    h.t.tech.cfg.api_key = None;
+    submit(&mut h, "why is nginx down");
+    delegate(&mut h, 1, "d1", "check nginx");
+    assert_eq!(last_results(&h)[0].content, REFUSED);
+}
+
+#[test]
+fn redisplay_refusal_does_not_pair_with_later_delegation() {
+    let mut h = harness_tech(cfg(), tools_cfg(), true, Probe::NotIsolated, true, |_| {});
+    submit(&mut h, "why is nginx down");
+    delegate(&mut h, 1, "d1", "check nginx");
+    // Same inquiry, same call id, now delegated for real.
+    h.t.tech.probe = Probe::Ready;
+    delegate(&mut h, 2, "d1", "check nginx");
+    tool_use(&mut h, 3, &[("c1", "run", run_call("uptime", false))]);
+    h.t.on_review(3, "c1".into(), review(Verdict::Allow, "read-only"));
+    h.t.on_tool_done(3, "c1".into(), ok("up 3 days"));
+    h.t.on_llm(4, StreamEvent::Text("Up 3 days.".into()));
+    h.t.on_llm(4, done(Stop::End));
+    h.tick(2000);
+    h.t.on_llm(5, StreamEvent::Text("NGINX UP.".into()));
+    h.t.on_llm(5, done(Stop::End));
+    let e = redisplayed(&h);
+    assert_eq!(
+        harness_texts(&e),
+        [
+            "SCIENCE OFFICER UNAVAILABLE — SPECIAL ORDER 947",
+            "DELEGATING TO SCIENCE OFFICER",
+            "SCIENCE OFFICER: uptime  [ALLOW]"
+        ],
+        "{e:#?}"
+    );
+}
+
 #[test]
 fn redisplay_child_error_shows_no_response() {
     let mut h = harness_report(crate::config::DelegateReport::Verbatim);

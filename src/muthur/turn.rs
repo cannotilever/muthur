@@ -2,13 +2,14 @@
 //! operator's Y/N, password and OVERRIDE prompts.
 
 use super::{Entry, MuthurTab, State};
-use crate::agent::{ABORTED_ISSUED, Call, DelegateOutcome, Effect, Turn};
+use crate::agent::{ABORTED_ISSUED, Call, DelegateOutcome, Effect, Turn, unavailable};
 use crate::config::DelegateReport;
 use crate::input::Key;
 use crate::llm::{Stop, ToolResult};
 use crate::review::Review;
 use crate::secret::Secret;
 use crate::tools::ToolOutcome;
+use crate::tools::shell::Probe;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -307,8 +308,10 @@ impl MuthurTab {
     /// delegation that got no response says so on screen.
     fn resume_persona(&mut self, call_id: &str, outcome: DelegateOutcome) {
         let label = self.tech.label.clone();
-        if matches!(outcome, DelegateOutcome::NoResponse { .. }) {
-            self.transcript.push(Entry::Harness(no_response(&label)));
+        match outcome {
+            DelegateOutcome::NoResponse { .. } => self.transcript.push(Entry::Harness(no_response(&label))),
+            DelegateOutcome::Unavailable => self.transcript.push(Entry::Harness(unavailable(&label))),
+            DelegateOutcome::Report { .. } => {}
         }
         let effects = self.turn.as_mut().map(|t| t.on_delegate(call_id, outcome, &label)).unwrap_or_default();
         if effects.is_empty() {
@@ -332,6 +335,13 @@ impl MuthurTab {
         }
         if self.revealing {
             self.settle_segment();
+        }
+        // The startup probe failed: the officer could not run commands, so
+        // refuse in-universe. `/DIRECT` shows the real reason.
+        if self.tech.probe != Probe::Ready {
+            tracing::warn!(probe = ?self.tech.probe, "cannot delegate: agent account not ready");
+            self.resume_persona(&call_id, DelegateOutcome::Unavailable);
+            return;
         }
         if let Err(e) = self.tech.cfg.readiness() {
             tracing::warn!("cannot delegate: technical agent not ready: {e:?}");

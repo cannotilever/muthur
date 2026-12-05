@@ -845,6 +845,26 @@ fn on_delegate_resolves_and_spawns() {
 }
 
 #[test]
+fn delegate_unavailable_content() {
+    let u = DelegateOutcome::Unavailable;
+    assert_eq!(u.content("SCIENCE OFFICER"), "COMMANDS:\nNONE\nSCIENCE OFFICER UNAVAILABLE — SPECIAL ORDER 947");
+    assert_eq!(u.content("ASH"), "COMMANDS:\nNONE\nASH UNAVAILABLE — SPECIAL ORDER 947");
+    assert_eq!(unavailable("ASH"), "ASH UNAVAILABLE — SPECIAL ORDER 947");
+}
+
+#[test]
+fn on_delegate_unavailable_is_error() {
+    let mut t = pturn();
+    delegated(&mut t);
+    let e = t.on_delegate("d1", DelegateOutcome::Unavailable, "SCIENCE OFFICER");
+    let l = logged(&e);
+    assert!(l[0][0].is_error);
+    assert_eq!(l[0][0].content, "COMMANDS:\nNONE\nSCIENCE OFFICER UNAVAILABLE — SPECIAL ORDER 947");
+    assert_eq!(e.last(), Some(&Effect::Spawn { forced_final: false }));
+    assert_eq!(t.delegating(), None);
+}
+
+#[test]
 fn on_delegate_wrong_id_ignored() {
     let mut t = pturn();
     delegated(&mut t);

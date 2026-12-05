@@ -79,6 +79,16 @@ pub enum Effect {
 pub enum DelegateOutcome {
     Report { lines: Vec<String>, report: String, truncated: bool },
     NoResponse { lines: Vec<String> },
+    /// Refused before it started: the agent account failed its startup probe.
+    Unavailable,
+}
+
+/// The label-independent end of `unavailable`, for matching logged results.
+pub const UNAVAILABLE_SUFFIX: &str = " UNAVAILABLE — SPECIAL ORDER 947";
+
+/// The in-universe refusal of a delegation; `officer` is the agent's label.
+pub fn unavailable(officer: &str) -> String {
+    format!("{officer}{UNAVAILABLE_SUFFIX}")
 }
 
 impl DelegateOutcome {
@@ -87,6 +97,7 @@ impl DelegateOutcome {
         let (lines, tail) = match self {
             DelegateOutcome::Report { lines, report, truncated } => (lines, format!("REPORT{}:\n{report}", if *truncated { " (TRUNCATED)" } else { "" })),
             DelegateOutcome::NoResponse { lines } => (lines, format!("NO RESPONSE FROM {officer}")),
+            DelegateOutcome::Unavailable => (&Vec::new(), unavailable(officer)),
         };
         let commands = if lines.is_empty() { "NONE".to_string() } else { lines.join("\n") };
         format!("COMMANDS:\n{commands}\n{tail}")
@@ -685,7 +696,7 @@ impl Turn {
         };
         let mut out = Vec::new();
         let content = outcome.content(officer);
-        let is_error = matches!(outcome, DelegateOutcome::NoResponse { .. });
+        let is_error = matches!(outcome, DelegateOutcome::NoResponse { .. } | DelegateOutcome::Unavailable);
         let slot = &mut self.slots[i];
         out.push(Effect::Audit(AuditEntry {
             output: content.clone(),

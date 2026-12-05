@@ -678,6 +678,7 @@ t_uninstall() {
 	[ -f "$CFG" ] || exit 1
 	grep -q 'userdel muthur-agent' "$T/out" || exit 1
 	grep -q 'nft delete table inet muthur_agent' "$STUBLOG" || exit 1
+	grep -q '^systemctl disable --now muthur-agent-nft.service$' "$STUBLOG" || exit 1
 	grep -q 'systemctl daemon-reload' "$STUBLOG" || exit 1
 }
 t_uninstall_clean_host() {
@@ -716,12 +717,11 @@ t_env_root_yes_ignored() {
 	chk no-evil test ! -e "$T/evil"
 }
 t_agent_nft_sysconfig() {
-	sys_env; YES=1; STUB_SYSTEMCTL_IS_ENABLED_RC=1; export STUB_SYSTEMCTL_IS_ENABLED_RC
+	sys_env; YES=1
 	mkdir -p "$ROOT/etc/sysconfig"; printf 'flush ruleset\n' > "$ROOT/etc/sysconfig/nftables.conf"
 	step_agent >/dev/null 2>&1; step_agent >/dev/null 2>&1
 	eq 1 "$(grep -c '^include "/etc/nftables.d/\*.nft"$' "$ROOT/etc/sysconfig/nftables.conf")" once
 	chk no-etc-conf test ! -e "$ROOT/etc/nftables.conf"
-	chk enabled grep -q '^systemctl enable nftables' "$STUBLOG"
 }
 t_agent_nft_prefers_etc_conf() {
 	sys_env; YES=1
@@ -731,12 +731,31 @@ t_agent_nft_prefers_etc_conf() {
 	eq "" "$(cat "$ROOT/etc/sysconfig/nftables.conf")" sysconfig-untouched
 }
 t_agent_nft_no_conf() {
-	sys_env; YES=1; STUB_SYSTEMCTL_IS_ENABLED_RC=1; export STUB_SYSTEMCTL_IS_ENABLED_RC
-	step_agent >/dev/null 2>"$T/err"
-	grep -q '/etc/nftables.conf' "$T/err" || { cat "$T/err" >&2; exit 1; }
-	grep -q '/etc/sysconfig/nftables.conf' "$T/err" || exit 1
-	! grep -q 'systemctl enable' "$STUBLOG" || { echo "  offered enable" >&2; exit 1; }
+	sys_env; YES=1
+	step_agent >/dev/null 2>&1 || exit 1
+	chk unit-enabled grep -q '^systemctl enable --now muthur-agent-nft.service$' "$STUBLOG"
 	chk no-conf test ! -e "$ROOT/etc/nftables.conf" -a ! -e "$ROOT/etc/sysconfig"
+}
+t_agent_unit() {
+	sys_env
+	step_agent >/dev/null 2>&1 || exit 1
+	_u=$ROOT/etc/systemd/system/muthur-agent-nft.service
+	chk unit test -f "$_u"
+	eq 644 "$(stat -c %a "$_u")" mode
+	chk exec grep -q "^ExecStart=$HERE/stubs/nft -f /etc/nftables.d/muthur-agent.nft$" "$_u"
+	if grep -q '@' "$_u"; then echo "  @ left" >&2; exit 1; fi
+	_l=$(grep -n '^nft -f' "$STUBLOG" | head -1 | cut -d: -f1)
+	_d=$(grep -n '^systemctl daemon-reload' "$STUBLOG" | head -1 | cut -d: -f1)
+	_e=$(grep -n '^systemctl enable --now muthur-agent-nft.service$' "$STUBLOG" | head -1 | cut -d: -f1)
+	chk order test -n "$_l" -a -n "$_d" -a -n "$_e" -a "$_l" -lt "$_d" -a "$_d" -lt "$_e"
+}
+t_agent_never_enables_nftables_service() {
+	sys_env; YES=1; STUB_SYSTEMCTL_IS_ENABLED_RC=1; export STUB_SYSTEMCTL_IS_ENABLED_RC
+	mkdir -p "$ROOT/etc"; printf 'table inet filter {}\n' > "$ROOT/etc/nftables.conf"
+	step_agent >/dev/null 2>&1 || exit 1
+	! grep -Eq 'systemctl (enable|start|restart).* nftables' "$STUBLOG" || { echo "  touched nftables.service" >&2; exit 1; }
+	eq 'table inet filter {}' "$(cat "$ROOT/etc/nftables.conf")" conf-untouched
+	chk unit-enabled grep -q '^systemctl enable --now muthur-agent-nft.service$' "$STUBLOG"
 }
 t_agent_nft_comment_mention() {
 	sys_env; YES=1
