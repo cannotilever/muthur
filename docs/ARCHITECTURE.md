@@ -147,6 +147,7 @@ Modelled on the Alien: Isolation personal terminal
   panel for the sudo password (see Self-destruct above). On the destruct
   screen only the password field's or questionnaire's keys, Esc and Break are
   live.
+- **`^] C`** (any tab; `clearance` feature) drops the MU/TH/UR clearance window.
 - **Cargo folder:** arrows select, `U`/`R`/`D` start / restart / stop
   (restart and stop ask Y/N), `L` logs, Esc back.
 - **Prefix `Ctrl-]`** then:
@@ -312,6 +313,38 @@ unreachable` count as not isolated. If either fails, `run` is withheld and the `
    written, root calls and overrides are refused (`AUDIT LOG OFFLINE`).
    A running command cannot be cancelled cleanly, so Ctrl-C kills the sudo
    process; for a root call the audit says `OUTCOME UNKNOWN`.
+
+**Root path: the clearance window** (`clearance` feature, `[agent] clearance_secs`,
+default 300, `0` = off, max 3600). A typed root password that sudo accepts
+(any normal exit not mapped to a sudo failure) opens a window counted from the
+Enter press; the tab keeps the password in a locked, wiped-on-drop `Secret`.
+Using it never extends the window; a new typed password restarts it. While it
+is open the pane's top border shows `CLEARANCE m:ss`. The window closes on
+expiry (polled on every loop wake-up), `^] C` (any tab), standby, a cached
+password refused by sudo (`INSUFFICIENT CLEARANCE`) or exit. Ctrl-C, ending
+`/DIRECT`, switching tabs and Break do not close it. `^] C` with no window
+shows `NO CLEARANCE HELD`; an operator close or expiry adds a `CLEARANCE
+REVOKED` / `CLEARANCE EXPIRED` note to the transcript.
+
+Gates for a root call (deny rules and audit-offline refusals come first, as
+before):
+
+| Reviewer verdict | No window | Window open |
+|---|---|---|
+| allow | password | Y/N |
+| ask | password | Y/N (with the reviewer's note) |
+| deny | OVERRIDE, then password | OVERRIDE, then password |
+
+The `cleared` decision is made when Y is pressed: if the window has closed
+since the prompt was raised, Y falls back to the password prompt. An approval
+by Y inside the window is audited as `cleared`; a typed password stays
+`confirmed` (`overridden` after OVERRIDE). The window itself is audited as
+`clearance` entries (agent `tech`, `as_root`, no argv): `opened` (decision
+`confirmed`, args `event`, `secs`, `until`) and `closed` (decision `auto`, args
+`event`, `reason` = `expired|revoked|standby|auth_failed`, `until` = the
+scheduled end). Delegated work shares the same window. With the feature
+compiled in and enabled the process is made non-dumpable at startup
+(`prctl(PR_SET_DUMPABLE, 0)`).
 
 The model sees at most 8 KB of `run` output (first 4 KB and last 4 KB); fixed
 tools are capped at 4 KB. Tool turns are recorded in the chat log, tagged by

@@ -24,7 +24,11 @@ pub const CONTENT: Rect = Rect {
 };
 
 const FOOTER: &str = "F1-F4 SELECT .... ^] F FULLSCREEN .... F15/16 SCROLL .... ^] ? HELP";
+#[cfg(not(feature = "clearance"))]
 const PREFIX: &str = "PREFIX: F FULL  R REDRAW  D DATE  ? HELP  Q QUIT  ] SEND ^]";
+#[cfg(feature = "clearance")]
+const PREFIX: &str = "PREFIX: F FULL  R REDRAW  D DATE  C CLEAR  ? HELP  Q QUIT  ] SEND ^]";
+#[cfg(not(feature = "clearance"))]
 const HELP: [&str; 13] = [
     "F1 - F4          SELECT FOLDER",
     "F15 / F16        SCROLL UP / DOWN",
@@ -34,6 +38,23 @@ const HELP: [&str; 13] = [
     "^] D             REAL / SHIP DATE",
     "^] [             SCROLLBACK (SHELL)",
     "^] P             RAW PASSTHROUGH (SHELL)",
+    "^] ] OR ^] ^]    SEND ^] TO FOLDER",
+    "^] Q             QUIT",
+    "BREAK            REINIT SCREEN",
+    "",
+    "ANY KEY TO CLOSE",
+];
+#[cfg(feature = "clearance")]
+const HELP: [&str; 14] = [
+    "F1 - F4          SELECT FOLDER",
+    "F15 / F16        SCROLL UP / DOWN",
+    "F14              META-S (SHELL)",
+    "^] F             FULLSCREEN",
+    "^] R             REDRAW SCREEN",
+    "^] D             REAL / SHIP DATE",
+    "^] [             SCROLLBACK (SHELL)",
+    "^] P             RAW PASSTHROUGH (SHELL)",
+    "^] C             DROP CLEARANCE",
     "^] ] OR ^] ^]    SEND ^] TO FOLDER",
     "^] Q             QUIT",
     "BREAK            REINIT SCREEN",

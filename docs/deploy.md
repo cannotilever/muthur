@@ -147,6 +147,10 @@ Two loopback paths remain that the rule cannot close, so check them by hand:
 
 At startup MUTHUR probes the account and the isolation, each step limited to 5 s, and the result is fixed for the session. Isolated means a UDP datagram to 192.0.2.1 fails with `Operation not permitted`; success, a timeout or `Network is unreachable` all count as not isolated. If either fails, `/DIRECT` shows `AGENT ACCOUNT OFFLINE -- SEE DEPLOY` or `AGENT NETWORK NOT ISOLATED -- SEE DEPLOY` and the `run` tool is withheld. MU/TH/UR also refuses to delegate, showing `SCIENCE OFFICER UNAVAILABLE -- SPECIAL ORDER 947` (with your `[agent] label`); restart MUTHUR after fixing the account or firewall.
 
+## Clearance window
+
+By default, after you type the sudo password for a root call and sudo accepts it, MUTHUR keeps it in memory for `[agent] clearance_secs` (300) and asks only Y/N for further root calls. `^] C`, standby or expiry drops it. To turn it off at runtime set `clearance_secs = 0`. To leave the code out entirely, build with `make CLEARANCE=0 HOST=myhost deploy` (the config key is then ignored with a startup warning). You would want either on a shared host or any machine where holding the password in the MUTHUR process for minutes is not acceptable, or where every root call must be approved by typing the password.
+
 ## Manual install
 
 On a host without systemd, install the binary and `deploy/login/muthur-login` yourself, run a getty on the serial port at the right speed (38400, `TERM=vt100`), and start `muthur-login` from the login profile of the account (`~/.profile`, `~/.zprofile` or `conf.d`), for example the line in `deploy/login/hook.sh`. `muthur-login` checks the tty against `/dev/ttyMUTHUR`; set `MUTHUR_TTY` to your device path, and `MUTHUR_BIN` if the binary lives elsewhere. The config is `install -Dm600 docs/config.example.toml ~/.config/muthur/config.toml`.

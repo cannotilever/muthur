@@ -79,6 +79,19 @@ fn muthur_tab_probe(
     reviewer_ready: bool,
     report: muthur::config::DelegateReport,
 ) -> (muthur::muthur::MuthurTab, Clock) {
+    muthur_tab_secs(path, prefill, probe, reviewer_ready, report, 0)
+}
+
+/// `muthur_tab_probe` with the clearance window's length set (0 = off).
+#[cfg(feature = "agent")]
+fn muthur_tab_secs(
+    path: &std::path::Path,
+    prefill: Option<(&str, &str)>,
+    probe: muthur::tools::shell::Probe,
+    reviewer_ready: bool,
+    report: muthur::config::DelegateReport,
+    _clearance_secs: u32,
+) -> (muthur::muthur::MuthurTab, Clock) {
     use muthur::config::{AgentSection, ToolsSection};
     use muthur::muthur::{AgentDeps, MuthurTab};
     use muthur::tools::ToolDefs;
@@ -110,9 +123,9 @@ fn muthur_tab_probe(
         delegate_report: report,
         probe,
         reviewer_ready,
-        // Off, so the goldens match the build without the clearance feature.
+        // 0 keeps the goldens identical to the build without the clearance feature.
         #[cfg(feature = "clearance")]
-        clearance_secs: 0,
+        clearance_secs: _clearance_secs,
     };
     (MuthurTab::new(cfg, tools, "USCSS TEST", log, audit, deps, tech), clock)
 }
@@ -256,9 +269,22 @@ fn fullscreen_shell() {
     scene("fullscreen_shell", &[Key::F(4), Key::Ctrl(']'), Key::Char('f')]);
 }
 
+#[cfg(feature = "clearance")]
+#[test]
+fn help_overlay_clearance() {
+    scene("help_overlay_clearance", &[Key::Ctrl(']'), Key::Char('?')]);
+}
+
+#[cfg(not(feature = "clearance"))]
 #[test]
 fn prefix_strip() {
     scene("prefix_strip", &[Key::Ctrl(']')]);
+}
+
+#[cfg(feature = "clearance")]
+#[test]
+fn prefix_strip_clearance() {
+    scene("prefix_strip_clearance", &[Key::Ctrl(']')]);
 }
 
 #[test]
@@ -604,6 +630,43 @@ mod direct {
             text.contains("x rm -rf /var/log/journal ") && text.contains("     DENIED BY REVIEWER: deletes the whole system journal"),
             "{text}"
         );
+    }
+
+    #[cfg(feature = "clearance")]
+    #[test]
+    fn muthur_clearance_countdown() {
+        use muthur::review::{Risk, Verdict};
+        let dir = tempfile::tempdir().unwrap();
+        let (tab, clock) = muthur_tab_secs(
+            &dir.path().join("chat.jsonl"),
+            None,
+            muthur::tools::shell::Probe::Ready,
+            true,
+            muthur::config::DelegateReport::Relayed,
+            300,
+        );
+        let mut app = App::new(ChromeView {
+            ship_name: "USCSS TEST".into(),
+            year_offset: 111,
+        })
+        .with_tab(muthur::app::TabId::Muthur, Box::new(tab));
+        app.handle_key(Key::F(1));
+        type_line(&mut app, "/direct");
+        let mut t = Terminal::new(Wy60Backend::new(StrictWriter::new(Vec::new(), Vt100Dialect), Vt100Dialect, 80, 43)).unwrap();
+        t.clear().unwrap();
+        type_line(&mut app, "read the kernel log");
+        run_call(&mut app, 1, "c1", "dmesg", true);
+        app.on_review(1, "c1".into(), verdict(Verdict::Allow, Risk::Low, "read-only"));
+        arm(&mut app, &mut t, &clock);
+        for c in "hunter2".chars() {
+            app.handle_key(Key::Char(c));
+        }
+        app.handle_key(Key::Enter);
+        app.on_tool_done(1, "c1".into(), exited(0, 2, 40));
+        clock.set(clock.get() + std::time::Duration::from_secs(48));
+        let p = check_golden("muthur_clearance_countdown", &mut app, &mut t);
+        let text = p.screen().contents();
+        assert!(text.contains("CLEARANCE 4:12") && !text.contains("hunter2"), "{text}");
     }
 
     #[test]

@@ -306,6 +306,13 @@ impl App {
         self.tabs[TabId::Muthur.index()].awaiting_operator()
     }
 
+    /// Close the MU/TH/UR clearance window if it has run out. Called on every
+    /// loop wake-up.
+    #[cfg(feature = "clearance")]
+    pub fn poll_clearance(&mut self) {
+        self.tabs[TabId::Muthur.index()].poll_clearance();
+    }
+
     /// Enter standby once the countdown has run out. Called on every loop
     /// wake-up; `wall` dates the `STANDBY SINCE` caption.
     pub fn poll_standby(&mut self, now: std::time::Instant, wall: NaiveDateTime) {
@@ -330,6 +337,8 @@ impl App {
             return;
         }
         let offset = if self.show_real_date { 0 } else { self.chrome.year_offset };
+        #[cfg(feature = "clearance")]
+        self.tabs[TabId::Muthur.index()].drop_clearance(crate::clearance::CloseReason::Standby);
         self.standby = Some(Standby::new(chrome::format_date(wall, offset)));
         self.prefix = false;
         self.overlay = None;
@@ -639,6 +648,10 @@ impl App {
                 }
                 '[' if tab.enter_scrollback() => {}
                 'p' | '[' => self.overlay = Some(Overlay::Message("NOT AVAILABLE ON THIS FOLDER")),
+                #[cfg(feature = "clearance")]
+                'c' if !self.tabs[TabId::Muthur.index()].drop_clearance(crate::clearance::CloseReason::Revoked) => {
+                    self.overlay = Some(Overlay::Message("NO CLEARANCE HELD"));
+                }
                 _ => {}
             }
             return;

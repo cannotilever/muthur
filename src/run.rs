@@ -259,6 +259,8 @@ pub async fn event_loop<W: Write>(
         // After Break, nothing is drawn until the line settles (see
         // `App::settling`); the re-init then clears below before drawing.
         app.poll_settle(Instant::now());
+        #[cfg(feature = "clearance")]
+        app.poll_clearance();
         app.poll_standby(Instant::now(), clock());
         app.poll_destruct(Instant::now());
         if !app.passthrough {

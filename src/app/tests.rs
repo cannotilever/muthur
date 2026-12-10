@@ -1668,3 +1668,56 @@ fn key_ending_countdown_stops_the_batch() {
     assert!(!r.app.destruct_active());
     assert_eq!(r.app.active, TabId::Utility);
 }
+
+#[cfg(feature = "clearance")]
+mod clearance {
+    use super::*;
+    use crate::clearance::CloseReason;
+
+    /// A tab that holds a window and records the reasons it was closed for.
+    struct Held(Arc<Mutex<Vec<CloseReason>>>);
+    impl Tab for Held {
+        fn render(&mut self, _area: Rect, _buf: &mut Buffer) {}
+        fn handle_key(&mut self, _key: &Key) {}
+        fn drop_clearance(&mut self, reason: CloseReason) -> bool {
+            self.0.lock().unwrap().push(reason);
+            true
+        }
+    }
+
+    fn held_app() -> (App, Arc<Mutex<Vec<CloseReason>>>) {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        (App::new(chrome()).with_tab(TabId::Muthur, Box::new(Held(log.clone()))), log)
+    }
+
+    fn screen(app: &mut App) -> String {
+        (0..43).map(|y| row(&draw(app), y)).collect()
+    }
+
+    #[test]
+    fn prefix_c_without_clearance_shows_message() {
+        let mut app = App::new(chrome());
+        keys(&mut app, &[Key::Ctrl(']'), Key::Char('c')]);
+        assert!(screen(&mut app).contains("NO CLEARANCE HELD"));
+    }
+
+    #[test]
+    fn prefix_c_drops_from_other_tab() {
+        let (mut app, log) = held_app();
+        keys(&mut app, &[Key::F(2), Key::Ctrl(']'), Key::Char('C')]);
+        assert_eq!(*log.lock().unwrap(), vec![CloseReason::Revoked]);
+        assert!(!screen(&mut app).contains("NO CLEARANCE HELD"));
+    }
+
+    #[test]
+    fn standby_drops_clearance() {
+        let (app, log) = held_app();
+        let mut app = app.with_standby(Duration::from_millis(50));
+        let t0 = Instant::now();
+        app.poll_standby(t0, now());
+        assert!(log.lock().unwrap().is_empty());
+        app.poll_standby(t0 + Duration::from_millis(60), now());
+        assert!(app.standby.is_some());
+        assert_eq!(*log.lock().unwrap(), vec![CloseReason::Standby]);
+    }
+}

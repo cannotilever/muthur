@@ -1,0 +1,43 @@
+ USCSS TEST qq MU/TH/UR 6000                                  17 NOV 2137 14:02 
+
+ FOLDERS           l UTILITY qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqk
+                   x                                                           x
+ lqqqqqqqqqqqqqqk  x                                                           x
+ x MU/TH/UR     x  x                                                           x
+ x              x  x                                                           x
+ x              x  x                                                           x
+ mqqqqqqqqqqqqqqj  x                                                           x
+                   x                                                           x
+ lqqqqqqqqqqqqqqk  x                                                           x
+ x UTILITY      x  x                                                           x
+ x              tqqu                                                           x
+ x              x  xl HELP qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqk                   x
+ mqqqqqqqqqqqqqqj  xxF1 - F4          SELECT FOLDER        x                   x
+                   xxF15 / F16        SCROLL UP / DOWN     x                   x
+ lqqqqqqqqqqqqqqk  xxF14              META-S (SHELL)       x                   x
+ x CARGO        x  xx^] F             FULLSCREEN           x                   x
+ x              x  xx^] R             REDRAW SCREEN        x                   x
+ x              x  xx^] D             REAL / SHIP DATE     x                   x
+ mqqqqqqqqqqqqqqj  xx^] [             SCROLLBACK (SHELL)   x                   x
+                   xx^] P             RAW PASSTHROUGH (SHELx                   x
+ lqqqqqqqqqqqqqqk  xx^] C             DROP CLEARANCE       x                   x
+ x SHELL        x  xx^] ] OR ^] ^]    SEND ^] TO FOLDER    x                   x
+ x              x  xx^] Q             QUIT                 x                   x
+ x              x  xxBREAK            REINIT SCREEN        x                   x
+ mqqqqqqqqqqqqqqj  xx                                      x                   x
+                   xxANY KEY TO CLOSE                      x                   x
+                   xmqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqj                   x
+                   x                                                           x
+                   x                                                           x
+                   x                                                           x
+                   x                                                           x
+                   x                                                           x
+                   x                                                           x
+                   x                                                           x
+                   x                                                           x
+                   x                                                           x
+                   x                                                           x
+                   x                                                           x
+                   x                                                           x
+                   mqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqj
+ F1-F4 SELECT .... ^] F FULLSCREEN .... F15/16 SCROLL .... ^] ? HELP

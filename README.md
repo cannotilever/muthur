@@ -39,6 +39,9 @@ The project does two jobs:
   OpenAI-compatible endpoint, such as vLLM. The persona has read-only tools for
   ship status and containers. `/DIRECT` switches to a technical agent that can
   run shell commands, and the persona can also `delegate` tasks to it.
+- **Clearance window.** After you type the sudo password for a root call, MU/TH/UR
+  asks only Y/N for root calls for five minutes (`CLEARANCE m:ss` on the pane;
+  `^] C` or standby drops it; `clearance_secs = 0` or `make CLEARANCE=0` turns it off).
 - **Utility tab.** A system monitor: CPU, memory, disk, network sparklines,
   load, failed systemd units and top processes. `S` and `B` arm a
   **self-destruct** shutdown or reboot with a full-screen countdown and an
