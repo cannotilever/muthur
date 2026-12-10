@@ -316,6 +316,7 @@ fn tech_startup(_cfg: &Config, _config_path: &std::path::Path) -> anyhow::Result
 fn tech_startup(cfg: &Config, config_path: &std::path::Path) -> anyhow::Result<TechStartup> {
     let ctx = deny_ctx(config_path, dirs::state_dir().as_deref());
     let policy = tech_policy(&cfg.agent, &ctx)?;
+    clearance_startup(cfg.agent.clearance_secs);
     let reviewer_ready = match cfg.muthur.reviewer_cfg().readiness() {
         Ok(()) => true,
         Err(e) => {
@@ -327,6 +328,23 @@ fn tech_startup(cfg: &Config, config_path: &std::path::Path) -> anyhow::Result<T
     let probe = crate::tools::shell::probe(&crate::ops::runner::SystemRunner);
     tracing::info!(?probe, ms = start.elapsed().as_millis() as u64, "agent account probe");
     Ok(TechStartup { policy, probe, reviewer_ready })
+}
+
+/// With the clearance window on, keep the password it will hold out of core
+/// dumps and ptrace.
+#[cfg(feature = "clearance")]
+fn clearance_startup(secs: u32) {
+    if secs > 0 {
+        crate::clearance::harden_process();
+    }
+}
+
+/// Built without the clearance window: a configured `clearance_secs` is ignored.
+#[cfg(all(feature = "agent", not(feature = "clearance")))]
+fn clearance_startup(secs: u32) {
+    if secs != crate::config::AgentSection::default().clearance_secs {
+        tracing::warn!("[agent] clearance_secs = {secs} ignored: built without the clearance feature");
+    }
 }
 
 /// The runtime values the CONTROL PLANE rule protects. An unknown value is
@@ -505,6 +523,8 @@ fn build_muthur(
         delegate_report: cfg.tools.delegate_report,
         probe: startup.probe,
         reviewer_ready: startup.reviewer_ready,
+        #[cfg(feature = "clearance")]
+        clearance_secs: cfg.agent.clearance_secs,
     };
     Ok(MuthurTab::new(cfg.muthur.clone(), tools, ship, log, audit, deps, tech))
 }

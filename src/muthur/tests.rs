@@ -16,6 +16,9 @@ use std::time::{Duration, Instant};
 /// The tool turns, prompts and direct mode of the `agent` build.
 #[cfg(feature = "agent")]
 mod agentic;
+/// The clearance window for root calls.
+#[cfg(feature = "clearance")]
+mod clearance;
 
 type Sent = Rc<RefCell<Vec<(u64, ChatRequest)>>>;
 #[cfg(feature = "agent")]

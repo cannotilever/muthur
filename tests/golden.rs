@@ -110,6 +110,9 @@ fn muthur_tab_probe(
         delegate_report: report,
         probe,
         reviewer_ready,
+        // Off, so the goldens match the build without the clearance feature.
+        #[cfg(feature = "clearance")]
+        clearance_secs: 0,
     };
     (MuthurTab::new(cfg, tools, "USCSS TEST", log, audit, deps, tech), clock)
 }

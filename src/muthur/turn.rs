@@ -3,6 +3,8 @@
 
 use super::{Entry, MuthurTab, State};
 use crate::agent::{ABORTED_ISSUED, Call, DelegateOutcome, Effect, Turn, unavailable};
+#[cfg(feature = "clearance")]
+use crate::clearance::{self, Clearance, CloseReason};
 use crate::config::DelegateReport;
 use crate::input::Key;
 use crate::llm::{Stop, ToolResult};
@@ -12,6 +14,8 @@ use crate::tools::ToolOutcome;
 use crate::tools::shell::Probe;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(feature = "clearance")]
+use std::time::Instant;
 
 /// The word the OVERRIDE prompt wants.
 const OVERRIDE: &str = "OVERRIDE";
@@ -105,6 +109,8 @@ impl MuthurTab {
         if req_id != self.req_id {
             return;
         }
+        #[cfg(feature = "clearance")]
+        self.settle_clearance(call_id, &outcome);
         let Some(effects) = self.active_turn().map(|t| t.on_tool_done(call_id, outcome)) else {
             return;
         };
@@ -119,6 +125,8 @@ impl MuthurTab {
             return;
         }
         let online = self.audit.borrow().is_online();
+        #[cfg(feature = "clearance")]
+        self.sync_cleared();
         let Some(effects) = self.active_turn().map(|t| t.on_review(call_id, review.clone(), online)) else {
             return;
         };
@@ -186,13 +194,17 @@ impl MuthurTab {
             State::Ask { call_id, .. } | State::OverridePrompt { call_id, .. } => call_id,
             State::Password { call_id, secret, .. } => {
                 if matches!(answer, Answer::Password(true)) {
-                    self.secret = Some((call_id.clone(), secret));
+                    self.secret = Some((call_id.clone(), secret, (self.deps.now)()));
                 }
                 call_id
             }
             _ => return,
         };
         let online = self.audit.borrow().is_online();
+        #[cfg(feature = "clearance")]
+        if matches!(answer, Answer::Confirm(_)) {
+            self.sync_cleared();
+        }
         let Some(turn) = self.active_turn() else {
             self.secret = None;
             self.state = State::Ready;
@@ -221,6 +233,12 @@ impl MuthurTab {
             secret.clear();
         }
         self.secret = None;
+        // An aborted run never opens the window, nor closes it.
+        #[cfg(feature = "clearance")]
+        {
+            self.pending_clear = None;
+            self.cached_run = None;
+        }
         if let Some(abort) = self.review_abort.take() {
             abort();
         }
@@ -404,10 +422,14 @@ impl MuthurTab {
                 }
                 Effect::Run { call_id, invocation } => {
                     // Only a root run gets the password just given for it.
-                    let secret = match self.secret.take() {
-                        Some((id, s)) if id == call_id && invocation.as_root() => Some(s),
+                    let typed = match self.secret.take() {
+                        Some((id, s, at)) if id == call_id && invocation.as_root() => Some((s, at)),
                         _ => None,
                     };
+                    #[cfg(feature = "clearance")]
+                    let secret = self.run_secret(&call_id, invocation.as_root(), typed);
+                    #[cfg(not(feature = "clearance"))]
+                    let secret = typed.map(|(s, _)| s);
                     let cancel = Arc::new(AtomicBool::new(false));
                     self.cancel = Some(cancel.clone());
                     (self.deps.run_tool)(self.req_id, call_id, invocation, secret, cancel);
@@ -488,6 +510,97 @@ impl MuthurTab {
             if self.child_id() != owner {
                 break;
             }
+        }
+    }
+
+    /// Tell the active turn whether the window is open, closing it first if it
+    /// has run out. Called before every `on_review` and `on_confirm`.
+    #[cfg(feature = "clearance")]
+    fn sync_cleared(&mut self) {
+        self.expire_clearance();
+        let now = (self.deps.now)();
+        let open = self.clearance.as_ref().is_some_and(|c| c.is_open(now));
+        if let Some(t) = self.active_turn() {
+            t.set_cleared(open);
+        }
+    }
+
+    /// The password for a root run: the one typed for it (kept until its
+    /// outcome, to open the window), else the window's, for a root call the
+    /// turn approved with Y while cleared.
+    #[cfg(feature = "clearance")]
+    fn run_secret(&mut self, call_id: &str, root: bool, typed: Option<(Secret, Instant)>) -> Option<Secret> {
+        if let Some((secret, at)) = typed {
+            if self.tech.clearance_secs > 0 {
+                self.pending_clear = Some((call_id.to_string(), secret.duplicate(), at));
+            }
+            return Some(secret);
+        }
+        let held = self.clearance.as_ref().filter(|_| root)?;
+        self.cached_run = Some(call_id.to_string());
+        Some(held.secret())
+    }
+
+    /// The outcome of the live call: a typed password sudo took opens (or
+    /// restarts) the window; the window's own password refused closes it.
+    #[cfg(feature = "clearance")]
+    fn settle_clearance(&mut self, call_id: &str, outcome: &ToolOutcome) {
+        let pending = self.pending_clear.take();
+        let cached = self.cached_run.take();
+        if let Some((id, secret, at)) = pending
+            && id == call_id
+            && crate::tools::shell::sudo_accepted(outcome)
+        {
+            self.open_clearance(&secret, at);
+        }
+        if cached.as_deref() == Some(call_id) && outcome.content == "INSUFFICIENT CLEARANCE" {
+            self.revoke_clearance(CloseReason::AuthFailed);
+        }
+    }
+
+    /// Open the window from `secret`, submitted at `at`; any old one is replaced.
+    #[cfg(feature = "clearance")]
+    fn open_clearance(&mut self, secret: &Secret, at: Instant) {
+        let secs = self.tech.clearance_secs;
+        let now = (self.deps.now)();
+        // The wall-clock end, counted from the submit like the window itself.
+        let left = (at + std::time::Duration::from_secs(secs.into())).saturating_duration_since(now);
+        let until = clearance::until_wall(&(self.deps.timestamp)(), left.as_secs_f64().round() as u32);
+        self.clearance = Some(Clearance::open(secret, at, secs, until.clone()));
+        self.record_audit(&clearance::opened_entry(secs, &until));
+    }
+
+    /// Close the window for `reason` (dropping it wipes the password); false
+    /// when none is held. On the operator's close (`^] C`, standby) a password
+    /// still waiting on its run's outcome is dropped too, so it cannot open a
+    /// window afterwards.
+    #[cfg(feature = "clearance")]
+    pub(super) fn revoke_clearance(&mut self, reason: CloseReason) -> bool {
+        if matches!(reason, CloseReason::Revoked | CloseReason::Standby) {
+            self.pending_clear = None;
+        }
+        let Some(c) = self.clearance.take() else {
+            return false;
+        };
+        self.record_audit(&clearance::closed_entry(reason, c.until_wall()));
+        drop(c);
+        let note = match reason {
+            CloseReason::Expired => "CLEARANCE EXPIRED",
+            CloseReason::Revoked => "CLEARANCE REVOKED",
+            CloseReason::Standby | CloseReason::AuthFailed => return true,
+        };
+        self.finish_reveal();
+        self.transcript.push(Entry::Harness(note.into()));
+        self.activity = true;
+        true
+    }
+
+    /// Close the window if it has run out.
+    #[cfg(feature = "clearance")]
+    pub(super) fn expire_clearance(&mut self) {
+        let now = (self.deps.now)();
+        if self.clearance.as_ref().is_some_and(|c| !c.is_open(now)) {
+            self.revoke_clearance(CloseReason::Expired);
         }
     }
 

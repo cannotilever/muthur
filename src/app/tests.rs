@@ -398,6 +398,8 @@ pub(crate) fn fake_tech(cfg: &crate::config::MuthurSection) -> crate::muthur::Ag
         delegate_report: crate::config::DelegateReport::Relayed,
         probe: crate::tools::shell::Probe::Ready,
         reviewer_ready: true,
+        #[cfg(feature = "clearance")]
+        clearance_secs: agent.clearance_secs,
     }
 }
 

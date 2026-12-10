@@ -30,6 +30,8 @@ fn tech_deps(cfg: &MuthurSection, probe: Probe, reviewer_ready: bool) -> AgentDe
         delegate_report: crate::config::DelegateReport::Relayed,
         probe,
         reviewer_ready,
+        #[cfg(feature = "clearance")]
+        clearance_secs: 300,
     }
 }
 
@@ -66,7 +68,7 @@ fn tool_call(id: &str, name: &str, input: serde_json::Value) -> StreamEvent {
 }
 
 /// Ends request `req` with a ToolUse stop carrying `calls` (id, name, input).
-fn tool_use(h: &mut H, req: u64, calls: &[(&str, &str, serde_json::Value)]) {
+pub(super) fn tool_use(h: &mut H, req: u64, calls: &[(&str, &str, serde_json::Value)]) {
     let mut raw = Vec::new();
     for (id, name, input) in calls {
         h.t.on_llm(req, tool_call(id, name, input.clone()));
@@ -82,7 +84,7 @@ fn tool_use(h: &mut H, req: u64, calls: &[(&str, &str, serde_json::Value)]) {
     );
 }
 
-fn last_results(h: &H) -> Vec<ToolResult> {
+pub(super) fn last_results(h: &H) -> Vec<ToolResult> {
     let s = h.sent.borrow();
     let MessageContent::ToolResults(r) = &s.last().unwrap().1.messages.last().unwrap().content else {
         panic!("{:?}", s.last().unwrap().1.messages.last())
@@ -98,11 +100,11 @@ fn records(h: &H) -> Vec<serde_json::Value> {
         .collect()
 }
 
-fn status_row(h: &mut H) -> String {
+pub(super) fn status_row(h: &mut H) -> String {
     screen(&mut h.t, 80, 40)[37].clone()
 }
 
-fn audit_records(h: &H) -> Vec<serde_json::Value> {
+pub(super) fn audit_records(h: &H) -> Vec<serde_json::Value> {
     std::fs::read_to_string(&h.audit_path)
         .unwrap_or_default()
         .lines()
@@ -376,11 +378,11 @@ fn unknown_tool_is_refused_without_running() {
 
 // ---- Direct mode: the technical agent ----
 
-fn direct(h: &mut H) {
+pub(super) fn direct(h: &mut H) {
     submit(h, "/direct");
 }
 
-fn review(verdict: Verdict, note: &str) -> Review {
+pub(super) fn review(verdict: Verdict, note: &str) -> Review {
     Review {
         verdict,
         risk: Risk::Low,
@@ -391,12 +393,12 @@ fn review(verdict: Verdict, note: &str) -> Review {
     }
 }
 
-fn run_call(command: &str, as_root: bool) -> serde_json::Value {
+pub(super) fn run_call(command: &str, as_root: bool) -> serde_json::Value {
     json!({"command": command, "reason": "operator asked", "as_root": as_root, "timeout_secs": 0})
 }
 
 /// Direct mode, one `run` call for request 1, sent to review.
-fn raise_run(h: &mut H, command: &str, as_root: bool) {
+pub(super) fn raise_run(h: &mut H, command: &str, as_root: bool) {
     direct(h);
     submit(h, "please check");
     tool_use(h, 1, &[("c1", "run", run_call(command, as_root))]);
@@ -404,7 +406,7 @@ fn raise_run(h: &mut H, command: &str, as_root: bool) {
 }
 
 /// Renders twice: the first render draws a prompt, the second starts arming.
-fn seen(h: &mut H) {
+pub(super) fn seen(h: &mut H) {
     screen(&mut h.t, 80, 40);
     screen(&mut h.t, 80, 40);
 }
@@ -413,7 +415,7 @@ fn row_text(row: &str) -> &str {
     row.trim_end_matches('│').trim_end()
 }
 
-fn exit_outcome(code: i64, lines: usize) -> ToolOutcome {
+pub(super) fn exit_outcome(code: i64, lines: usize) -> ToolOutcome {
     let text: String = (0..lines).map(|i| format!("line {i}\n")).collect();
     ToolOutcome {
         content: format!("EXIT {code}\n{text}"),
@@ -1130,7 +1132,7 @@ fn password_prompt_clears_type_ahead() {
 // ---- Delegation: MU/TH/UR hands a task to the science officer ----
 
 /// Ends persona request `req` with one `delegate` call.
-fn delegate(h: &mut H, req: u64, id: &str, task: &str) {
+pub(super) fn delegate(h: &mut H, req: u64, id: &str, task: &str) {
     tool_use(h, req, &[(id, "delegate", json!({"task": task}))]);
 }
 

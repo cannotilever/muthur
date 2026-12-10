@@ -76,6 +76,14 @@ pub trait Tab {
     #[cfg(feature = "agent")]
     /// The reviewer's verdict on call `_call_id` of request `_req_id` (MU/TH/UR only).
     fn on_review(&mut self, _req_id: u64, _call_id: String, _review: crate::review::Review) {}
+    #[cfg(feature = "clearance")]
+    /// Close the clearance window for `_reason`; false when none is held (MU/TH/UR only).
+    fn drop_clearance(&mut self, _reason: crate::clearance::CloseReason) -> bool {
+        false
+    }
+    #[cfg(feature = "clearance")]
+    /// Close the clearance window if it has run out (MU/TH/UR only).
+    fn poll_clearance(&mut self) {}
     /// Called before every render: true when the tab is not visible as drawn,
     /// because another folder is shown or the help overlay, a message overlay
     /// or the prefix strip is drawn over it.

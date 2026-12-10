@@ -11,6 +11,8 @@ pub mod view;
 use crate::agent::{Call, Orphan, Policy, Turn};
 use crate::app::tabs::Tab;
 use crate::chatlog::{Assistant, ChatLog, Lane};
+#[cfg(feature = "clearance")]
+use crate::clearance::{Clearance, CloseReason};
 #[cfg(feature = "agent")]
 use crate::config::AgentSection;
 use crate::config::MuthurSection;
@@ -88,11 +90,18 @@ const IN_PROGRESS: &str = "INQUIRY IN PROGRESS";
 #[cfg(feature = "agent")]
 const LINK_CLOSED: &str = "DIRECT LINK CLOSED";
 #[cfg(feature = "agent")]
+const ROOT_LINE: &str = "A command with as_root needs the operator to type their password, every time.";
+#[cfg(feature = "agent")]
+const ROOT_LINE_CLEARED: &str = "A command with as_root needs the operator's approval (their password, or a confirmation for a short while after it).";
+#[cfg(feature = "agent")]
 const REVIEWER_OFFLINE: &str = "REVIEWER OFFLINE";
 /// The fewest columns worth showing of a prompt's command or note.
 #[cfg(feature = "agent")]
 const MIN_PART: usize = 8;
 const TICK: Duration = Duration::from_millis(100);
+/// The redraw rate while only the clearance countdown moves.
+#[cfg(feature = "clearance")]
+const CLEARANCE_TICK: Duration = Duration::from_secs(1);
 
 /// The configured system prompt (blank counts as unset) or the persona, with
 /// "{SHIP}" and "{OFFICER}" filled in.
@@ -104,9 +113,14 @@ pub fn system_prompt(cfg: &MuthurSection, ship: &str, officer: &str) -> String {
 }
 
 #[cfg(feature = "agent")]
-/// `[agent] system_prompt` (blank counts as unset) or `TECH_PROMPT`, `{FACTS}` still unfilled.
+/// `[agent] system_prompt` (blank counts as unset) or `TECH_PROMPT`, `{FACTS}`
+/// still unfilled. With the clearance window on, its root line says so.
 pub fn tech_prompt(agent: &AgentSection) -> String {
-    agent.system_prompt().unwrap_or(TECH_PROMPT).to_string()
+    match agent.system_prompt() {
+        Some(own) => own.to_string(),
+        None if cfg!(feature = "clearance") && agent.clearance_secs > 0 => TECH_PROMPT.replace(ROOT_LINE, ROOT_LINE_CLEARED),
+        None => TECH_PROMPT.to_string(),
+    }
 }
 
 #[cfg(feature = "agent")]
@@ -170,6 +184,9 @@ pub struct AgentDeps {
     pub delegate_report: crate::config::DelegateReport,
     pub probe: Probe,
     pub reviewer_ready: bool,
+    #[cfg(feature = "clearance")]
+    /// `[agent] clearance_secs`: how long an accepted password clears root calls; 0 is off.
+    pub clearance_secs: u32,
 }
 
 #[cfg(feature = "agent")]
@@ -290,8 +307,18 @@ pub struct MuthurTab {
     /// The last verdict accepted, by call id, for the pending block of a prompt.
     last_review: Option<(String, Review)>,
     #[cfg(feature = "agent")]
-    /// The password just given, until the root `Run` for its call takes it.
-    secret: Option<(String, Secret)>,
+    /// The password just given and when, until the root `Run` for its call takes it.
+    secret: Option<(String, Secret, Instant)>,
+    #[cfg(feature = "clearance")]
+    /// The clearance window: root calls need only Y while it is open.
+    clearance: Option<Clearance>,
+    #[cfg(feature = "clearance")]
+    /// A root run with a typed password, until its outcome shows whether sudo
+    /// took it: call id, a copy of the password, when it was submitted.
+    pending_clear: Option<(String, Secret, Instant)>,
+    #[cfg(feature = "clearance")]
+    /// The call id of a root run made with the window's password.
+    cached_run: Option<String>,
     #[cfg(feature = "agent")]
     /// Cancels the command running now.
     cancel: Option<Arc<AtomicBool>>,
@@ -381,6 +408,12 @@ impl MuthurTab {
             last_review: None,
             #[cfg(feature = "agent")]
             secret: None,
+            #[cfg(feature = "clearance")]
+            clearance: None,
+            #[cfg(feature = "clearance")]
+            pending_clear: None,
+            #[cfg(feature = "clearance")]
+            cached_run: None,
             #[cfg(feature = "agent")]
             cancel: None,
             #[cfg(feature = "agent")]
@@ -1007,7 +1040,13 @@ impl Tab for MuthurTab {
         self.reveal.advance(now);
         self.settle();
 
-        let block = Block::bordered().title(" MU/TH/UR 6000 ");
+        #[cfg_attr(not(feature = "clearance"), allow(unused_mut))]
+        let mut block = Block::bordered().title(" MU/TH/UR 6000 ");
+        #[cfg(feature = "clearance")]
+        if let Some(c) = self.clearance.as_ref().filter(|c| c.is_open(now)) {
+            let tag = format!(" {} ", crate::clearance::countdown(c.remaining(now)));
+            block = block.title_top(ratatui::text::Line::from(tag).right_aligned());
+        }
         let inner = block.inner(area);
         block.render(area, buf);
         if inner.height < 3 || inner.width < 3 {
@@ -1194,7 +1233,24 @@ impl Tab for MuthurTab {
 
     fn tick_interval(&self) -> Option<Duration> {
         let animating = self.state.prompting() || self.state == State::Waiting || self.tool_phase().is_some();
-        (!self.reveal.caught_up() || animating).then_some(TICK)
+        if !self.reveal.caught_up() || animating {
+            return Some(TICK);
+        }
+        #[cfg(feature = "clearance")]
+        if self.clearance.is_some() {
+            return Some(CLEARANCE_TICK);
+        }
+        None
+    }
+
+    #[cfg(feature = "clearance")]
+    fn drop_clearance(&mut self, reason: CloseReason) -> bool {
+        self.revoke_clearance(reason)
+    }
+
+    #[cfg(feature = "clearance")]
+    fn poll_clearance(&mut self) {
+        self.expire_clearance();
     }
 }
 
