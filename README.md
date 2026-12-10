@@ -40,7 +40,7 @@ The project does two jobs:
   ship status and containers. `/DIRECT` switches to a technical agent that can
   run shell commands, and the persona can also `delegate` tasks to it.
 - **Clearance window.** After you type the sudo password for a root call, MU/TH/UR
-  asks only Y/N for root calls for five minutes (`CLEARANCE m:ss` on the pane;
+  asks only Y/N for root calls for `clearance_secs` (five minutes by default) (`CLEARANCE m:ss` on the pane;
   `^] C` or standby drops it; `clearance_secs = 0` or `make CLEARANCE=0` turns it off).
 - **Utility tab.** A system monitor: CPU, memory, disk, network sparklines,
   load, failed systemd units and top processes. `S` and `B` arm a

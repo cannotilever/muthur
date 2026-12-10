@@ -147,12 +147,12 @@ Modelled on the Alien: Isolation personal terminal
   panel for the sudo password (see Self-destruct above). On the destruct
   screen only the password field's or questionnaire's keys, Esc and Break are
   live.
-- **`^] C`** (any tab; `clearance` feature) drops the MU/TH/UR clearance window.
 - **Cargo folder:** arrows select, `U`/`R`/`D` start / restart / stop
   (restart and stop ask Y/N), `L` logs, Esc back.
 - **Prefix `Ctrl-]`** then:
   - `f` fullscreen toggle · `p` passthrough toggle · `[` scrollback (Shell)
   - `r` force full redraw · `]` send a literal `Ctrl-]` · `?` help
+  - `C` (any tab; `clearance` feature) drops the MU/TH/UR clearance window
 - **Break** — re-initialise after the WY-60 was power-cycled: clear and reset
   the terminal, replay the boot splash (if `[chrome] splash` is on; activity
   markers survive it), then a full repaint. Also leaves passthrough, closes the
@@ -316,14 +316,17 @@ unreachable` count as not isolated. If either fails, `run` is withheld and the `
 
 **Root path: the clearance window** (`clearance` feature, `[agent] clearance_secs`,
 default 300, `0` = off, max 3600). A typed root password that sudo accepts
-(any normal exit not mapped to a sudo failure) opens a window counted from the
-Enter press; the tab keeps the password in a locked, wiped-on-drop `Secret`.
+(the run exited, and not with exit 1 alongside any sudo refusal line, that is
+`Sorry, try again.` or a `sudo:` line; other lines such as pam_faillock's do
+not rescue it) opens a window counted from the Enter press; a run that outlasts
+the window opens nothing; the tab keeps the password in a locked, wiped-on-drop `Secret`.
 Using it never extends the window; a new typed password restarts it. While it
 is open the pane's top border shows `CLEARANCE m:ss`. The window closes on
 expiry (polled on every loop wake-up), `^] C` (any tab), standby, a cached
-password refused by sudo (`INSUFFICIENT CLEARANCE`) or exit. Ctrl-C, ending
+password refused by sudo (by the same rule) or exit. Ctrl-C, ending
 `/DIRECT`, switching tabs and Break do not close it. `^] C` with no window
-shows `NO CLEARANCE HELD`; an operator close or expiry adds a `CLEARANCE
+shows `NO CLEARANCE HELD`; with `clearance_secs = 0` it stays in the help and
+always answers that; an operator close or expiry adds a `CLEARANCE
 REVOKED` / `CLEARANCE EXPIRED` note to the transcript.
 
 Gates for a root call (deny rules and audit-offline refusals come first, as
@@ -342,7 +345,8 @@ by Y inside the window is audited as `cleared`; a typed password stays
 `clearance` entries (agent `tech`, `as_root`, no argv): `opened` (decision
 `confirmed`, args `event`, `secs`, `until`) and `closed` (decision `auto`, args
 `event`, `reason` = `expired|revoked|standby|auth_failed`, `until` = the
-scheduled end). Delegated work shares the same window. With the feature
+scheduled end). A restarted window logs `opened` twice with no `closed` between.
+Delegated work shares the same window. With the feature
 compiled in and enabled the process is made non-dumpable at startup
 (`prctl(PR_SET_DUMPABLE, 0)`).
 

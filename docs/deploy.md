@@ -157,4 +157,4 @@ On a host without systemd, install the binary and `deploy/login/muthur-login` yo
 
 ## Checks before a release
 
-`make check-deploy` lints the deploy files and tests the templates; each lint is skipped when its tool is missing. `make check` runs `cargo clippy -D warnings` and `cargo test` with default features and again with `--no-default-features`, then the installer tests (`sh tests/install/run.sh`).
+`make check-deploy` lints the deploy files and tests the templates; each lint is skipped when its tool is missing. `make check` runs `cargo clippy -D warnings` and `cargo test` with default features, again with `--no-default-features`, and again with `--no-default-features --features agent` (the agent without the clearance window), then the installer tests (`sh tests/install/run.sh`).
