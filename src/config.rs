@@ -343,6 +343,8 @@ pub struct AgentSection {
     pub max_rounds: u32,
     pub default_timeout_secs: u32,
     pub max_timeout_secs: u32,
+    /// Seconds after a root call during which Y/N replaces the password; 0 is off.
+    pub clearance_secs: u32,
     pub deny: Vec<String>,
     pub net_allow: Vec<String>,
     pub system_prompt: Option<String>,
@@ -355,6 +357,7 @@ impl Default for AgentSection {
             max_rounds: 24,
             default_timeout_secs: 30,
             max_timeout_secs: 300,
+            clearance_secs: 300,
             deny: Vec::new(),
             net_allow: Vec::new(),
             system_prompt: None,
@@ -407,6 +410,9 @@ impl Config {
                 a.default_timeout_secs,
                 a.max_timeout_secs
             );
+        }
+        if a.clearance_secs > 3600 {
+            bail!("[agent] clearance_secs must be 0..=3600 (got {})", a.clearance_secs);
         }
         Ok(())
     }
@@ -562,6 +568,22 @@ mod tests {
             assert_eq!(c.validate().is_err(), cfg!(feature = "agent"), "{d} {m}");
         }
         assert!(Config::default().validate().is_ok());
+    }
+
+    #[test]
+    fn clearance_secs_default_and_cap() {
+        assert_eq!(AgentSection::default().clearance_secs, 300);
+        let mut c = Config::default();
+        c.agent.clearance_secs = 3600;
+        c.validate().unwrap();
+        c.agent.clearance_secs = 3601;
+        // Only the agent build checks the section it uses.
+        assert_eq!(c.validate().is_err(), cfg!(feature = "agent"));
+        if cfg!(feature = "agent") {
+            assert!(c.validate().unwrap_err().to_string().contains("clearance_secs"));
+        }
+        c.agent.clearance_secs = 0;
+        c.validate().unwrap();
     }
 
     #[test]

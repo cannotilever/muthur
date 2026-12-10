@@ -7,7 +7,9 @@ ARCH   ?= $(shell uname -m)
 BUILD  ?= build
 # AGENT=0 builds without the technical agent and passes --no-agent to install.sh.
 AGENT  ?= 1
-FEATURES := $(if $(filter 0,$(AGENT)),--no-default-features,)
+# CLEARANCE=0 builds the agent without the root-call clearance window.
+CLEARANCE ?= 1
+FEATURES := $(if $(filter 0,$(AGENT)),--no-default-features,$(if $(filter 0,$(CLEARANCE)),--no-default-features --features agent,))
 # Extra install.sh flags, e.g. INSTALL_ARGS="--yes --shell fish".
 INSTALL_ARGS ?=
 ALL_ARGS := $(INSTALL_ARGS) $(if $(filter 0,$(AGENT)),--no-agent,)
@@ -59,4 +61,6 @@ check:
 	cargo test
 	cargo clippy --all-targets --no-default-features -- -D warnings
 	cargo test --no-default-features
+	cargo clippy --all-targets --no-default-features --features agent -- -D warnings
+	cargo test --no-default-features --features agent
 	sh tests/install/run.sh
