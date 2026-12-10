@@ -1004,3 +1004,68 @@ fn delegated_abort_running_root_no_end_line() {
     };
     assert_eq!(o.audit(run_ok("id", true, "EXIT 0", "late")).delegated_by.as_deref(), Some("d1"));
 }
+
+fn cleared_review(v: Verdict, cleared: bool) -> (Turn, Vec<Effect>) {
+    let mut t = tturn("check the box");
+    start(&mut t, vec![run_call("c1", "id", true)], true);
+    t.set_cleared(cleared);
+    let e = t.on_review("c1", review(v, Risk::Low, "fine"), true);
+    (t, e)
+}
+
+#[test]
+fn root_allow_cleared_confirms() {
+    let (mut t, e) = cleared_review(Verdict::Allow, true);
+    assert!(has(&e, "confirm") && !has(&e, "password"), "{e:?}");
+    let e = t.on_confirm("c1", true, true);
+    assert!(has(&e, "run"), "{e:?}");
+    let e = t.on_tool_done("c1", run_ok("id", true, "EXIT 0\nx", "x\n"));
+    assert_eq!(audits(&e)[0].decision, Decision::Cleared);
+}
+
+#[test]
+fn root_ask_cleared_confirms() {
+    let (mut t, e) = cleared_review(Verdict::Ask, true);
+    assert!(
+        e.contains(&Effect::Confirm {
+            call_id: "c1".into(),
+            prompt: "id".into(),
+            note: "fine".into()
+        }),
+        "{e:?}"
+    );
+    assert!(!has(&e, "password"));
+    assert!(has(&t.on_confirm("c1", true, true), "run"));
+    let e = t.on_tool_done("c1", run_ok("id", true, "EXIT 0\nx", "x\n"));
+    assert_eq!(audits(&e)[0].decision, Decision::Cleared);
+}
+
+#[test]
+fn root_allow_not_cleared_asks_password() {
+    let (_, e) = cleared_review(Verdict::Allow, false);
+    assert!(has(&e, "password") && !has(&e, "confirm"), "{e:?}");
+}
+
+#[test]
+fn root_deny_cleared_still_overrides_then_password() {
+    let (mut t, e) = cleared_review(Verdict::Deny, true);
+    assert!(has(&e, "override"), "{e:?}");
+    assert!(has(&t.on_override("c1", true, true), "password"));
+}
+
+#[test]
+fn root_confirm_after_lapse_asks_password() {
+    let (mut t, _) = cleared_review(Verdict::Allow, true);
+    t.set_cleared(false);
+    let e = t.on_confirm("c1", true, true);
+    assert!(!has(&e, "run"), "{e:?}");
+    assert!(e.iter().any(|x| matches!(x, Effect::AskPassword { call_id, .. } if call_id == "c1")), "{e:?}");
+}
+
+#[test]
+fn root_confirm_cleared_audit_offline_refused() {
+    let (mut t, _) = cleared_review(Verdict::Allow, true);
+    let e = t.on_confirm("c1", true, false);
+    assert!(!has(&e, "run"), "{e:?}");
+    assert!(audits(&e)[0].output.contains("AUDIT LOG OFFLINE"), "{e:?}");
+}

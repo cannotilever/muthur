@@ -14,6 +14,7 @@ pub enum Decision {
     Rejected,
     Aborted,
     Overridden,
+    Cleared,
 }
 
 #[derive(serde::Serialize, Clone, Debug, PartialEq)]
@@ -327,5 +328,10 @@ mod tests {
         let first: serde_json::Value = serde_json::from_str(lines[0]).unwrap();
         assert!(first.get("delegated_by").is_none());
         assert!(lines[1].contains("\"delegated_by\":\"c1\""));
+    }
+
+    #[test]
+    fn decision_cleared_serializes() {
+        assert_eq!(serde_json::to_value(Decision::Cleared).unwrap(), "cleared");
     }
 }

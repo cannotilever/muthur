@@ -216,6 +216,8 @@ pub struct Turn {
     prior: Vec<PriorCall>,
     /// The open round's calls, in call order; empty when none is open.
     slots: Vec<Slot>,
+    /// The operator's clearance window is open: root calls confirm with Y/N.
+    cleared: bool,
 }
 
 /// The line that replaces a finished `run`'s EXIT line, or the EXIT line itself.
@@ -452,7 +454,13 @@ impl Turn {
             slot_delegation: None,
             prior: Vec::new(),
             slots: Vec::new(),
+            cleared: false,
         }
+    }
+
+    /// Whether the clearance window is open; set before every review and confirm.
+    pub fn set_cleared(&mut self, cleared: bool) {
+        self.cleared = cleared;
     }
 
     /// A technical turn run for MU/TH/UR. `operator_message` is the operator's
@@ -577,10 +585,11 @@ impl Turn {
         slot.review = Some(review.clone());
         let mut out = Vec::new();
         let prior = &mut self.prior;
+        let cleared = self.cleared;
         match review.verdict {
-            Verdict::Allow | Verdict::Ask if inv.as_root() => slot.ask_password(agent, inv, false, audit_online, prior, &mut out),
-            Verdict::Allow => slot.run(agent, inv, Decision::Auto, &mut out),
-            Verdict::Ask => {
+            Verdict::Allow | Verdict::Ask if inv.as_root() && !cleared => slot.ask_password(agent, inv, false, audit_online, prior, &mut out),
+            Verdict::Allow if !inv.as_root() => slot.run(agent, inv, Decision::Auto, &mut out),
+            Verdict::Allow | Verdict::Ask => {
                 out.push(Effect::Confirm {
                     call_id: slot.call.id.clone(),
                     prompt: slot.label.clone(),
@@ -602,9 +611,8 @@ impl Turn {
         out
     }
 
-    /// The operator's Y/N for an unprivileged `ask`.
+    /// The operator's Y/N for an `ask`, or for a root call while cleared.
     pub fn on_confirm(&mut self, call_id: &str, yes: bool, audit_online: bool) -> Vec<Effect> {
-        let _ = audit_online; // unprivileged: runs without the audit log
         let Some(i) = self.live(call_id, |s| matches!(s, State::Confirming(_))) else {
             return vec![];
         };
@@ -614,7 +622,15 @@ impl Turn {
             return vec![];
         };
         let mut out = Vec::new();
-        if yes {
+        if yes && inv.as_root() {
+            if !self.cleared {
+                slot.ask_password(agent, inv, false, audit_online, &mut self.prior, &mut out);
+            } else if !audit_online {
+                slot.refuse_offline(agent, &mut self.prior, &mut out);
+            } else {
+                slot.run(agent, inv, Decision::Cleared, &mut out);
+            }
+        } else if yes {
             slot.run(agent, inv, Decision::Confirmed, &mut out);
         } else {
             slot.refuse(agent, Decision::Denied, DENIED.into(), DENIED, &mut self.prior, &mut out);
