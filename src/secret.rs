@@ -66,36 +66,55 @@ impl std::fmt::Debug for Secret {
     }
 }
 
-/// A password held in one fixed, mlock'd buffer that never grows, so no
-/// unlocked copy is left behind. Wiped, then unlocked, on drop.
+/// A password held in its own page-aligned, whole-page, mlock'd allocation.
+/// mlock is per page and does not nest, so sharing a page with another
+/// allocation (or another LockedSecret) would let one munlock expose the other.
+/// Wiped, then unlocked, then freed on drop.
 #[cfg(feature = "clearance")]
-pub struct LockedSecret(Zeroizing<String>);
+pub struct LockedSecret {
+    ptr: std::ptr::NonNull<u8>,
+    layout: std::alloc::Layout,
+    len: usize,
+}
+
+// SAFETY: the allocation is exclusively owned and only reached through &self/&mut self.
+#[cfg(feature = "clearance")]
+unsafe impl Send for LockedSecret {}
+#[cfg(feature = "clearance")]
+unsafe impl Sync for LockedSecret {}
 
 #[cfg(feature = "clearance")]
 impl LockedSecret {
     pub fn new(from: &Secret) -> Self {
-        let text = from.expose();
-        let mut buf = Zeroizing::new(String::with_capacity(text.len().max(INITIAL_CAP)));
-        buf.push_str(text); // fits: never reallocates
-        Self::lock(&buf);
-        LockedSecret(buf)
-    }
-
-    fn lock(buf: &String) {
         static WARN: std::sync::Once = std::sync::Once::new();
-        let Some(ptr) = std::ptr::NonNull::new(buf.as_ptr() as *mut std::ffi::c_void) else {
-            return;
+        let text = from.expose().as_bytes();
+        let page = nix::unistd::sysconf(nix::unistd::SysconfVar::PAGE_SIZE)
+            .ok()
+            .flatten()
+            .filter(|p| *p > 0)
+            .map_or(4096, |p| p as usize);
+        let size = text.len().max(INITIAL_CAP).div_ceil(page) * page;
+        let layout = std::alloc::Layout::from_size_align(size, page).expect("page layout");
+        // SAFETY: layout has non-zero size.
+        let raw = unsafe { std::alloc::alloc_zeroed(layout) };
+        let Some(ptr) = std::ptr::NonNull::new(raw) else {
+            std::alloc::handle_alloc_error(layout);
         };
-        // SAFETY: the pointer and capacity describe this live allocation.
-        let r = unsafe { nix::sys::mman::mlock(ptr, buf.capacity()) };
+        // SAFETY: freshly allocated, at least text.len() bytes, no overlap.
+        unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), ptr.as_ptr(), text.len()) };
+        // SAFETY: the range is exactly this live allocation.
+        let r = unsafe { nix::sys::mman::mlock(ptr.cast(), size) };
         if let Err(e) = r {
             WARN.call_once(|| tracing::warn!("mlock failed, password may reach swap: {e}"));
         }
+        LockedSecret { ptr, layout, len: text.len() }
     }
 
     pub fn copy(&self) -> Secret {
-        let mut d = Secret(Zeroizing::new(String::with_capacity(self.0.capacity())));
-        d.0.push_str(&self.0);
+        // SAFETY: len bytes were copied from valid UTF-8 and never modified.
+        let s = unsafe { std::str::from_utf8_unchecked(std::slice::from_raw_parts(self.ptr.as_ptr(), self.len)) };
+        let mut d = Secret(Zeroizing::new(String::with_capacity(s.len().max(INITIAL_CAP))));
+        d.0.push_str(s);
         d
     }
 }
@@ -103,10 +122,11 @@ impl LockedSecret {
 #[cfg(feature = "clearance")]
 impl Drop for LockedSecret {
     fn drop(&mut self) {
-        self.0.zeroize();
-        if let Some(ptr) = std::ptr::NonNull::new(self.0.as_ptr() as *mut std::ffi::c_void) {
-            // SAFETY: same allocation that was locked in `new`.
-            let _ = unsafe { nix::sys::mman::munlock(ptr, self.0.capacity()) };
+        // SAFETY: ptr/layout describe the live allocation made in `new`.
+        unsafe {
+            std::slice::from_raw_parts_mut(self.ptr.as_ptr(), self.layout.size()).zeroize();
+            let _ = nix::sys::mman::munlock(self.ptr.cast(), self.layout.size());
+            std::alloc::dealloc(self.ptr.as_ptr(), self.layout);
         }
     }
 }
@@ -188,5 +208,21 @@ mod tests {
     fn is_send() {
         fn assert_send<T: Send>() {}
         assert_send::<Secret>();
+    }
+
+    #[cfg(feature = "clearance")]
+    #[test]
+    fn locked_secrets_coexist_on_own_pages() {
+        let mk = |t: &str| {
+            let mut s = Secret::new();
+            t.chars().for_each(|c| s.push(c));
+            s
+        };
+        let a = LockedSecret::new(&mk("alpha"));
+        let b = LockedSecret::new(&mk("bravo"));
+        assert_eq!(a.ptr.as_ptr() as usize % 4096, 0);
+        assert_eq!(b.ptr.as_ptr() as usize % 4096, 0);
+        drop(a);
+        assert_eq!(b.copy().expose(), "bravo");
     }
 }

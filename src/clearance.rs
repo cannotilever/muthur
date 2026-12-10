@@ -26,6 +26,7 @@ impl CloseReason {
     }
 }
 
+// Deliberately no Debug: it holds the password.
 pub struct Clearance {
     secret: LockedSecret,
     until: Instant,
