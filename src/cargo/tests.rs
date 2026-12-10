@@ -626,7 +626,7 @@ fn logs_open_at_bottom_and_scroll() {
     h.done(exited(0, &numbered(100), ""));
     let s = h.screen();
     assert!(s.contains("LOGS - WEB (100 LINES)") && s.contains("line099") && !s.contains("line000"), "{s}");
-    assert!(s.contains("L REFRESH  ESC BACK  SH-F15/16 SCROLL"), "{s}");
+    assert!(s.contains("L REFRESH  ESC BACK  F15/16 SCROLL"), "{s}");
     h.key(Key::PageUp);
     let s = h.screen();
     assert!(s.contains("line030") && !s.contains("line099"), "{s}");

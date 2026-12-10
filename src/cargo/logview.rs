@@ -9,7 +9,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::widgets::Widget;
 
-const HINT: &str = "L REFRESH  ESC BACK  SH-F15/16 SCROLL";
+const HINT: &str = "L REFRESH  ESC BACK  F15/16 SCROLL";
 const TAB: usize = 8;
 /// Most cleaned log text kept (the newest), so a container that writes huge
 /// lines cannot make wrapping and redraws expensive.

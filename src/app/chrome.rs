@@ -23,11 +23,12 @@ pub const CONTENT: Rect = Rect {
     height: 40,
 };
 
-const FOOTER: &str = "F1-F4 SELECT .... ^] F FULLSCREEN .... SH-F15/16 SCROLL .... ^] ? HELP";
+const FOOTER: &str = "F1-F4 SELECT .... ^] F FULLSCREEN .... F15/16 SCROLL .... ^] ? HELP";
 const PREFIX: &str = "PREFIX: F FULL  R REDRAW  D DATE  ? HELP  Q QUIT  ] SEND ^]";
-const HELP: [&str; 12] = [
+const HELP: [&str; 13] = [
     "F1 - F4          SELECT FOLDER",
-    "SH-F15 / SH-F16  SCROLL UP / DOWN",
+    "F15 / F16        SCROLL UP / DOWN",
+    "F14              META-S (SHELL)",
     "^] F             FULLSCREEN",
     "^] R             REDRAW SCREEN",
     "^] D             REAL / SHIP DATE",

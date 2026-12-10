@@ -40,4 +40,4 @@
                    xREFINERY-UNIT-03: EXITED (137) 2 HOURS AGO                 x
                    xU START  R RESTART  D STOP  L LOGS                         x
                    mqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqj
- F1-F4 SELECT .... ^] F FULLSCREEN .... SH-F15/16 SCROLL .... ^] ? HELP
+ F1-F4 SELECT .... ^] F FULLSCREEN .... F15/16 SCROLL .... ^] ? HELP

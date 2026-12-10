@@ -50,10 +50,12 @@ on the terminal matching terminfo.
 ## Consequences for the design
 
 - **Tab keys:** F1/F2/F3 as planned.
-- **Scrolling:** Shift-F15 / Shift-F16 act as PgUp / PgDn.
+- **Scrolling:** F15 / F16 and Shift-F15 / Shift-F16 all act as PgUp / PgDn.
+- **Meta:** the WY-60 has no Alt key; in the Shell tab F14 sends `ESC s`
+  (Alt-S, which fish binds to "prepend sudo").
 - **Delete-char:** Line Del/Char (PF2).
 - **Input translation** (Shell tab): before the shell sees them, map PF2 → `ESC[3~`
-  (Delete) and Shift-F15/F16 → `ESC[5~`/`ESC[6~` (they already are), so
+  (Delete), F15/F16 and Shift-F15/F16 → `ESC[5~`/`ESC[6~`, F14 → `ESC s`, so
   apps get standard codes.
 - **Login shell:** `stty rows 43 cols 80 erase ^H` on the serial tty.
 - **Screen saver:** the WY-60 blanks itself only when the line has been idle,

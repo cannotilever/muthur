@@ -51,7 +51,13 @@ impl Keymap {
             add(&format!("F{}", i + 1), s, Key::F(i as u8 + 1));
         }
         for (i, n) in f6_16.iter().enumerate() {
-            add(&format!("F{}", i + 6), &format!("\x1b[{n}~"), Key::F(i as u8 + 6));
+            let k = match i as u8 + 6 {
+                // Unshifted F15/F16 scroll too: the Shift is a reach for nothing.
+                15 => Key::PageUp,
+                16 => Key::PageDown,
+                n => Key::F(n),
+            };
+            add(&format!("F{}", i + 6), &format!("\x1b[{n}~"), k);
         }
         for (i, s) in shift_f.iter().enumerate() {
             add(&format!("SHIFT-F{}", i + 1), s, Key::ShiftF(i as u8 + 1));
@@ -219,7 +225,7 @@ mod tests {
             parser().feed(b"\x1b[17~\x1b[29~\x1b[5i\x1b[31~\x1b[1~\x1bOP\x1bOS\x1b[A\x1b[H"),
             vec![
                 Key::F(6),
-                Key::F(16),
+                Key::PageDown,
                 Key::ShiftF(1),
                 Key::ShiftF(6),
                 Key::ShiftF(11),

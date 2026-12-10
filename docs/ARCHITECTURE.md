@@ -163,7 +163,7 @@ Modelled on the Alien: Isolation personal terminal
   it is still sending the break, and while it powers up it sends line noise and
   echoes our own output back. Input received while waiting is dropped.
 - Measured key sequences and output capabilities: see `docs/hardware.md`.
-  PgUp/PgDn are Shift-F15/Shift-F16 (the Page key only sends `^J`); delete-char
+  PgUp/PgDn are F15/F16, shifted or not (the Page key only sends `^J`); delete-char
   is Line Del/Char (PF2) because Del is a hold-screen key.
 - The keymap lives in config; its defaults come from those measurements.
 
@@ -371,7 +371,7 @@ dead container is never scrolled out of sight).
 Fed by the same snapshots as Utility. Says `NO CONTAINER RUNTIME` or
 `HOLD EMPTY` when there is nothing to list.
 
-- **Selection** — the arrows move a `>` + underline cursor (Shift-F15/F16 a
+- **Selection** — the arrows move a `>` + underline cursor (F15/F16 a
   page, Home to the top); the list scrolls to keep it visible and the title
   shows the visible range. The cursor follows the container ID across
   re-sorts. Below the list: the selected container's full status

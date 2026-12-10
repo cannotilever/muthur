@@ -40,4 +40,4 @@
                    x READY FOR INQUIRY                                         x
                    x $                                                         x
                    mqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqj
- F1-F4 SELECT .... ^] F FULLSCREEN .... SH-F15/16 SCROLL .... ^] ? HELP
+ F1-F4 SELECT .... ^] F FULLSCREEN .... F15/16 SCROLL .... ^] ? HELP

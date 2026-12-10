@@ -2,7 +2,7 @@
 //! start / restart / stop for the selected one.
 //!
 //! Fed by the same snapshots as UTILITY; containers not `UP` are listed
-//! first. The arrows move a selection (Shift-F15/F16 a page, Home the top);
+//! first. The arrows move a selection (F15/F16 a page, Home the top);
 //! the list scrolls to keep it visible. U/R/D act on the selected container
 //! (R and D only after an armed Y); L opens the container's last 200 log
 //! lines full-pane (L again refetches, Esc goes back). Commands run through the injected

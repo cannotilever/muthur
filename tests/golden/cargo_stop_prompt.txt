@@ -40,4 +40,4 @@
                    xSTOP REFINERY-UNIT-01 (000000000001)? Y/N                  x
                    xU START  R RESTART  D STOP  L LOGS                         x
                    mqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqj
- F1-F4 SELECT .... ^] F FULLSCREEN .... SH-F15/16 SCROLL .... ^] ? HELP
+ F1-F4 SELECT .... ^] F FULLSCREEN .... F15/16 SCROLL .... ^] ? HELP

@@ -29,8 +29,10 @@ pub fn encode_key(key: &Key, app_cursor: bool) -> Option<Vec<u8>> {
         Key::InsertKey => tilde(2),
         Key::Pf(n @ 1..=4) => vec![0x1b, b'O', b'P' + n - 1],
         // kf5..kf10 from vt100 terminfo; beyond that, xterm codes.
+        // The WY-60 has no Alt: F14 is Meta-S (fish: prepend sudo).
+        Key::F(14) => b"\x1bs".to_vec(),
         Key::F(n @ 5..=10) => vec![0x1b, b'O', b"tuvlwx"[*n as usize - 5]],
-        Key::F(n @ 11..=16) => tilde([23, 24, 25, 26, 28, 29][*n as usize - 11]),
+        Key::F(n @ 11..=13) => tilde([23, 24, 25][*n as usize - 11]),
         Key::F(_) | Key::Pf(_) | Key::ShiftF(_) | Key::Unknown(_) => return None,
     })
 }
@@ -67,7 +69,8 @@ mod tests {
             (Key::F(9), Some(b"\x1bOw")),
             (Key::F(10), Some(b"\x1bOx")),
             (Key::F(11), Some(b"\x1b[23~")),
-            (Key::F(16), Some(b"\x1b[29~")),
+            (Key::F(13), Some(b"\x1b[25~")),
+            (Key::F(14), Some(b"\x1bs")),
             (Key::F(1), None),
             (Key::F(3), None),
             (Key::ShiftF(2), None),

@@ -38,6 +38,6 @@
                    xne very long line very long line very long line very long lx
                    xine                                                        x
                    x2137-11-17T14:39:00Z health check OK                       x
-                   xL REFRESH  ESC BACK  SH-F15/16 SCROLL                      x
+                   xL REFRESH  ESC BACK  F15/16 SCROLL                         x
                    mqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqj
- F1-F4 SELECT .... ^] F FULLSCREEN .... SH-F15/16 SCROLL .... ^] ? HELP
+ F1-F4 SELECT .... ^] F FULLSCREEN .... F15/16 SCROLL .... ^] ? HELP
