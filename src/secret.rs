@@ -66,6 +66,58 @@ impl std::fmt::Debug for Secret {
     }
 }
 
+/// A password held in one fixed, mlock'd buffer that never grows, so no
+/// unlocked copy is left behind. Wiped, then unlocked, on drop.
+#[cfg(feature = "clearance")]
+pub struct LockedSecret(Zeroizing<String>);
+
+#[cfg(feature = "clearance")]
+impl LockedSecret {
+    pub fn new(from: &Secret) -> Self {
+        let text = from.expose();
+        let mut buf = Zeroizing::new(String::with_capacity(text.len().max(INITIAL_CAP)));
+        buf.push_str(text); // fits: never reallocates
+        Self::lock(&buf);
+        LockedSecret(buf)
+    }
+
+    fn lock(buf: &String) {
+        static WARN: std::sync::Once = std::sync::Once::new();
+        let Some(ptr) = std::ptr::NonNull::new(buf.as_ptr() as *mut std::ffi::c_void) else {
+            return;
+        };
+        // SAFETY: the pointer and capacity describe this live allocation.
+        let r = unsafe { nix::sys::mman::mlock(ptr, buf.capacity()) };
+        if let Err(e) = r {
+            WARN.call_once(|| tracing::warn!("mlock failed, password may reach swap: {e}"));
+        }
+    }
+
+    pub fn copy(&self) -> Secret {
+        let mut d = Secret(Zeroizing::new(String::with_capacity(self.0.capacity())));
+        d.0.push_str(&self.0);
+        d
+    }
+}
+
+#[cfg(feature = "clearance")]
+impl Drop for LockedSecret {
+    fn drop(&mut self) {
+        self.0.zeroize();
+        if let Some(ptr) = std::ptr::NonNull::new(self.0.as_ptr() as *mut std::ffi::c_void) {
+            // SAFETY: same allocation that was locked in `new`.
+            let _ = unsafe { nix::sys::mman::munlock(ptr, self.0.capacity()) };
+        }
+    }
+}
+
+#[cfg(feature = "clearance")]
+impl std::fmt::Debug for LockedSecret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LockedSecret(..)")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

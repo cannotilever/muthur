@@ -126,11 +126,7 @@ pub fn run(runner: &dyn Runner, command: &str, as_root: bool, timeout: Duration,
             }
             let lower = text.trim().to_lowercase();
             // Only sudo's own lines count, so a command that prints the phrase is not misread.
-            let all_sudo = text
-                .lines()
-                .map(str::trim)
-                .filter(|l| !l.is_empty())
-                .all(|l| l.starts_with("sudo:") || l == "Sorry, try again.");
+            let all_sudo = sudo_only(&text);
             let refused = code == 1
                 && all_sudo
                 && if as_root {
@@ -190,6 +186,21 @@ pub fn probe(runner: &dyn Runner) -> Probe {
         RunOutput::Exited { code, stdout, stderr } if code != 0 && format!("{stdout}{stderr}").contains("write error: Operation not permitted") => Probe::Ready,
         _ => Probe::NotIsolated,
     }
+}
+
+/// True when every non-blank line is sudo's own (and there is at least one).
+fn sudo_only(text: &str) -> bool {
+    let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty()).peekable();
+    lines.peek().is_some() && lines.all(|l| l.starts_with("sudo:") || l == "Sorry, try again.")
+}
+
+/// Whether sudo took the password: the command ran, and sudo did not bounce it.
+#[cfg(feature = "clearance")]
+pub fn sudo_accepted(o: &ToolOutcome) -> bool {
+    let Some(code) = o.exit.as_ref().and_then(|e| e.as_i64()) else {
+        return false;
+    };
+    !(code == 1 && sudo_only(o.audit_output.as_deref().unwrap_or(&o.content)))
 }
 
 #[cfg(test)]
@@ -432,5 +443,19 @@ mod tests {
         assert_eq!(Probe::Ready.status_line(), None);
         assert_eq!(Probe::AccountOffline.status_line(), Some("AGENT ACCOUNT OFFLINE — SEE DEPLOY"));
         assert_eq!(Probe::NotIsolated.status_line(), Some("AGENT NETWORK NOT ISOLATED — SEE DEPLOY"));
+    }
+
+    #[cfg(feature = "clearance")]
+    #[test]
+    fn sudo_accepted_cases() {
+        let c = |r: RunOutput| sudo_accepted(&go(&Fake::new(vec![r]), true));
+        assert!(c(exited(0, "hi")));
+        assert!(c(exited(3, "boom")));
+        assert!(!c(exited(1, "Sorry, try again.\nsudo: 1 incorrect password attempt\n")));
+        assert!(!c(exited(1, "sudo: jake is not in the sudoers file.\n")));
+        assert!(!c(RunOutput::TimedOut));
+        assert!(!c(RunOutput::Cancelled));
+        assert!(!c(RunOutput::NotFound));
+        assert!(c(exited(1, "sudo: x\nreal output\n")));
     }
 }

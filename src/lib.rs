@@ -3,6 +3,8 @@ pub mod agent;
 pub mod app;
 pub mod backend;
 pub mod cargo;
+#[cfg(feature = "clearance")]
+pub mod clearance;
 pub mod chatlog;
 pub mod config;
 pub mod destruct;
