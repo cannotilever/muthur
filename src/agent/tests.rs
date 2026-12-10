@@ -1069,3 +1069,25 @@ fn root_confirm_cleared_audit_offline_refused() {
     assert!(!has(&e, "run"), "{e:?}");
     assert!(audits(&e)[0].output.contains("AUDIT LOG OFFLINE"), "{e:?}");
 }
+
+#[test]
+fn root_review_cleared_audit_offline_refused() {
+    let mut t = tturn("check the box");
+    start(&mut t, vec![run_call("c1", "id", true)], true);
+    t.set_cleared(true);
+    let e = t.on_review("c1", allow(), false);
+    assert!(!has(&e, "confirm") && !has(&e, "run"), "{e:?}");
+    assert!(audits(&e)[0].output.contains("AUDIT LOG OFFLINE"), "{e:?}");
+}
+
+#[test]
+fn unprivileged_ask_cleared_still_confirmed() {
+    let mut t = tturn("check the box");
+    start(&mut t, vec![run_call("c1", "ls", false)], true);
+    t.set_cleared(true);
+    let e = t.on_review("c1", review(Verdict::Ask, Risk::Low, "fine"), true);
+    assert!(has(&e, "confirm"), "{e:?}");
+    assert!(has(&t.on_confirm("c1", true, true), "run"));
+    let e = t.on_tool_done("c1", run_ok("ls", false, "EXIT 0\nx", "x\n"));
+    assert_eq!(audits(&e)[0].decision, Decision::Confirmed);
+}

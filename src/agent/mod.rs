@@ -589,6 +589,7 @@ impl Turn {
         match review.verdict {
             Verdict::Allow | Verdict::Ask if inv.as_root() && !cleared => slot.ask_password(agent, inv, false, audit_online, prior, &mut out),
             Verdict::Allow if !inv.as_root() => slot.run(agent, inv, Decision::Auto, &mut out),
+            Verdict::Allow | Verdict::Ask if inv.as_root() && !audit_online => slot.refuse_offline(agent, prior, &mut out),
             Verdict::Allow | Verdict::Ask => {
                 out.push(Effect::Confirm {
                     call_id: slot.call.id.clone(),
