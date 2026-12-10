@@ -1,6 +1,6 @@
 # M12: Clearance window for root calls
 
-**Status:** approved 2026-12-09.
+**Status:** approved 2026-12-09; opening rule tightened after final review.
 
 ## Intent
 
@@ -69,11 +69,14 @@ feature completely at build time.
 ### The window
 
 - **Opens** only when a root `run` that used a *typed* password shows that
-  sudo accepted it. That means it ran to a normal exit (any exit code) that
-  `tools::shell::run` did not map to a sudo failure. Fail-closed: these never
-  open it, and the password is wiped as today:
+  sudo accepted it. That means it ran to a normal exit (any exit code) and,
+  if that exit is 1, no output line is a sudo refusal (`Sorry, try again.` or a
+  line starting `sudo:`). Fail-closed: these never open it, and the password
+  is wiped as today:
   - `INSUFFICIENT CLEARANCE`;
-  - any other sudo-only error (not in sudoers, PAM/account errors);
+  - any other exit-1 run with a refusal line (not in sudoers, PAM/faillock
+    messages, the first-use lecture before a refusal);
+  - a run that outlasted the window (it would open already expired);
   - `NotFound`;
   - `TimedOut`;
   - Ctrl-C/orphaned runs.
