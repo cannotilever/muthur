@@ -411,7 +411,8 @@ impl Config {
                 a.max_timeout_secs
             );
         }
-        if a.clearance_secs > 3600 {
+        // Without the feature the key is accepted and ignored (spec).
+        if cfg!(feature = "clearance") && a.clearance_secs > 3600 {
             bail!("[agent] clearance_secs must be 0..=3600 (got {})", a.clearance_secs);
         }
         Ok(())
@@ -577,9 +578,9 @@ mod tests {
         c.agent.clearance_secs = 3600;
         c.validate().unwrap();
         c.agent.clearance_secs = 3601;
-        // Only the agent build checks the section it uses.
-        assert_eq!(c.validate().is_err(), cfg!(feature = "agent"));
-        if cfg!(feature = "agent") {
+        // Only the clearance build checks it; without the feature the key is ignored.
+        assert_eq!(c.validate().is_err(), cfg!(feature = "clearance"));
+        if cfg!(feature = "clearance") {
             assert!(c.validate().unwrap_err().to_string().contains("clearance_secs"));
         }
         c.agent.clearance_secs = 0;

@@ -463,6 +463,12 @@ impl Turn {
         self.cleared = cleared;
     }
 
+    /// Whether the last `set_cleared` found the window open.
+    #[cfg(feature = "clearance")]
+    pub fn cleared(&self) -> bool {
+        self.cleared
+    }
+
     /// A technical turn run for MU/TH/UR. `operator_message` is the operator's
     /// own line and the only authority; `task` is MU/TH/UR's wording, shown to
     /// the reviewer apart and as untrusted text. `delegated_by` is the

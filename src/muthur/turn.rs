@@ -536,7 +536,18 @@ impl MuthurTab {
             }
             return Some(secret);
         }
+        // Invariant: a root run without a typed password comes only from
+        // on_confirm's Cleared arm (Y while cleared), applied right after
+        // sync_cleared found the window open; an expired window was dropped
+        // there, so `clearance` is the live one.
         let held = self.clearance.as_ref().filter(|_| root)?;
+        debug_assert!(
+            match &self.child {
+                Some(c) => c.turn.cleared(),
+                None => self.turn.as_ref().is_some_and(|t| t.cleared()),
+            },
+            "held password handed out while the turn is not cleared"
+        );
         self.cached_run = Some(call_id.to_string());
         Some(held.secret())
     }
@@ -553,7 +564,12 @@ impl MuthurTab {
         {
             self.open_clearance(&secret, at);
         }
-        if cached.as_deref() == Some(call_id) && outcome.content == "INSUFFICIENT CLEARANCE" {
+        // Same rule as the open: a run that exited but that sudo bounced.
+        // (No exit at all, a timeout or abort, says nothing about the password.)
+        if cached.as_deref() == Some(call_id)
+            && outcome.exit.as_ref().is_some_and(serde_json::Value::is_i64)
+            && !crate::tools::shell::sudo_accepted(outcome)
+        {
             self.revoke_clearance(CloseReason::AuthFailed);
         }
     }
@@ -565,6 +581,10 @@ impl MuthurTab {
         let now = (self.deps.now)();
         // The wall-clock end, counted from the submit like the window itself.
         let left = (at + std::time::Duration::from_secs(secs.into())).saturating_duration_since(now);
+        // The run outlasted the window: it has lapsed before it opened.
+        if left.is_zero() {
+            return;
+        }
         let until = clearance::until_wall(&(self.deps.timestamp)(), left.as_secs_f64().round() as u32);
         self.clearance = Some(Clearance::open(secret, at, secs, until.clone()));
         self.record_audit(&clearance::opened_entry(secs, &until));

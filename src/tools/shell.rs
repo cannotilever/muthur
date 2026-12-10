@@ -194,13 +194,20 @@ fn sudo_only(text: &str) -> bool {
     lines.peek().is_some() && lines.all(|l| l.starts_with("sudo:") || l == "Sorry, try again.")
 }
 
+/// Whether an exit-1 run carries any sudo refusal line. Fails closed: other
+/// lines (pam_faillock's, the first-use lecture) do not make it a success.
+#[cfg(feature = "clearance")]
+fn sudo_rejected(code: i64, text: &str) -> bool {
+    code == 1 && text.lines().map(str::trim).any(|l| l == "Sorry, try again." || l.starts_with("sudo:"))
+}
+
 /// Whether sudo took the password: the command ran, and sudo did not bounce it.
 #[cfg(feature = "clearance")]
 pub fn sudo_accepted(o: &ToolOutcome) -> bool {
     let Some(code) = o.exit.as_ref().and_then(|e| e.as_i64()) else {
         return false;
     };
-    !(code == 1 && sudo_only(o.audit_output.as_deref().unwrap_or(&o.content)))
+    !sudo_rejected(code, o.audit_output.as_deref().unwrap_or(&o.content))
 }
 
 #[cfg(test)]
@@ -456,6 +463,13 @@ mod tests {
         assert!(!c(RunOutput::TimedOut));
         assert!(!c(RunOutput::Cancelled));
         assert!(!c(RunOutput::NotFound));
-        assert!(c(exited(1, "sudo: x\nreal output\n")));
+        // Fail closed: any sudo refusal line with exit 1 is a rejection, whatever else was printed.
+        assert!(!c(exited(1, "sudo: x\nreal output\n")));
+        let faillock = "The account is locked due to 3 failed logins.\n(10 minutes left to unlock)\nSorry, try again.\nsudo: 1 incorrect password attempt\n";
+        assert!(!c(exited(1, faillock)));
+        let lecture = "\nWe trust you have received the usual lecture from the local System\nAdministrator. It usually boils down to these three things:\n\n    #1) Respect the privacy of others.\n\nSorry, try again.\nsudo: 1 incorrect password attempt\n";
+        assert!(!c(exited(1, lecture)));
+        assert!(c(exited(0, lecture)));
+        assert!(c(exited(1, "grep found nothing\n")));
     }
 }

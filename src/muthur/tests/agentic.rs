@@ -1844,3 +1844,26 @@ fn ctrl_c_while_child_reviewing() {
     h.t.on_review(2, "c1".into(), review(Verdict::Allow, "ok"));
     assert!(h.ran.borrow().is_empty());
 }
+
+/// Without the `clearance` feature an accepted password opens nothing: the
+/// next root call asks for it again.
+#[cfg(all(feature = "agent", not(feature = "clearance")))]
+#[test]
+fn no_clearance_feature_asks_every_time() {
+    let mut h = harness();
+    raise_run(&mut h, "dmesg", true);
+    h.t.on_review(1, "c1".into(), review(Verdict::Allow, "read-only"));
+    assert!(matches!(h.t.state, State::Password { .. }), "{:?}", h.t.state);
+    seen(&mut h);
+    h.tick(1100);
+    type_str(&mut h.t, "hunter2");
+    h.t.handle_key(&Key::Enter);
+    assert_eq!(h.ran.borrow().len(), 1);
+    h.t.on_tool_done(1, "c1".into(), exit_outcome(0, 1));
+    tool_use(&mut h, 2, &[("c2", "run", run_call("journalctl -k", true))]);
+    h.t.on_review(2, "c2".into(), review(Verdict::Allow, "reads the kernel log"));
+    let row = status_row(&mut h);
+    assert!(matches!(h.t.state, State::Password { .. }), "{:?}", h.t.state);
+    assert!(row.contains("PASSWORD:") && !row.contains("Y/N"), "{row}");
+    assert_eq!(h.ran.borrow().len(), 1);
+}

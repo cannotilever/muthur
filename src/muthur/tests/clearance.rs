@@ -177,6 +177,59 @@ fn cached_auth_failure_closes() {
     assert!(asks_password(&mut h), "{:?}", h.t.state);
 }
 
+/// A cached run sudo refused with pam_faillock's lines mixed in: `run` does
+/// not map it to INSUFFICIENT CLEARANCE, but the window still closes.
+#[test]
+fn cached_faillock_failure_closes() {
+    let mut h = harness();
+    open_window(&mut h);
+    root_call(&mut h, 2, "c2", Verdict::Allow);
+    yes(&mut h);
+    assert_eq!(h.ran.borrow().len(), 2);
+    let text = "The account is locked due to 3 failed logins.\n(10 minutes left to unlock)\nSorry, try again.\nsudo: 1 incorrect password attempt\n";
+    h.t.on_tool_done(
+        2,
+        "c2".into(),
+        ToolOutcome {
+            content: format!("EXIT 1\n{text}"),
+            is_error: false,
+            argv: None,
+            exit: Some(json!(1)),
+            ms: 5,
+            audit_output: Some(text.into()),
+        },
+    );
+    let closed = events(&h, "closed");
+    assert_eq!(closed.len(), 1, "{:?}", audit_records(&h));
+    assert_eq!(closed[0]["args"]["reason"], "auth_failed");
+    root_call(&mut h, 3, "c3", Verdict::Allow);
+    assert!(asks_password(&mut h), "{:?}", h.t.state);
+}
+
+/// A typed password whose run outlasted the window opens nothing.
+#[test]
+fn lapsed_window_never_opens() {
+    let mut h = harness();
+    raise_run(&mut h, "dmesg", true);
+    h.t.on_review(1, "c1".into(), review(Verdict::Allow, "read-only"));
+    let t0 = give_password(&mut h, "hunter2");
+    h.clock.set(at(t0, 301.0));
+    h.t.on_tool_done(1, "c1".into(), exit_outcome(0, 1));
+    assert!(events(&h, "opened").is_empty(), "{:?}", audit_records(&h));
+    assert!(events(&h, "closed").is_empty(), "{:?}", audit_records(&h));
+    root_call(&mut h, 2, "c2", Verdict::Allow);
+    assert!(asks_password(&mut h), "{:?}", h.t.state);
+}
+
+#[test]
+fn opened_record_pins_until() {
+    let mut h = harness();
+    open_window(&mut h);
+    let opened = events(&h, "opened");
+    // The harness's timestamp is 2026-11-18T14:02:00Z; the outcome lands at the submit.
+    assert_eq!(opened[0]["args"]["until"], "2026-11-18T14:07:00+00:00");
+}
+
 #[test]
 fn drop_clearance_revokes() {
     let mut h = harness();

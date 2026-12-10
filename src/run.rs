@@ -344,6 +344,8 @@ fn clearance_startup(secs: u32) {
 /// Built without the clearance window: a configured `clearance_secs` is ignored.
 #[cfg(all(feature = "agent", not(feature = "clearance")))]
 fn clearance_startup(secs: u32) {
+    // An explicit `clearance_secs = 300` is indistinguishable from the
+    // default, so it is not warned about.
     if secs != crate::config::AgentSection::default().clearance_secs {
         tracing::warn!("[agent] clearance_secs = {secs} ignored: built without the clearance feature");
     }
